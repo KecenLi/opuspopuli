@@ -20,6 +20,12 @@ interface LevelNavProps {
    * live, and "All counties" is the way back to the rest.
    */
   readonly county?: { readonly fips: string; readonly name: string };
+  /**
+   * One quiet line, above a page that leads with its own heading (#1635):
+   * the levels' names alone, small. "Up/down a level" stays for a screen
+   * reader.
+   */
+  readonly compact?: boolean;
 }
 
 /**
@@ -30,7 +36,7 @@ interface LevelNavProps {
  * Plain links in a list, so it's a keyboard path like any other; the view
  * the reader is on is marked `aria-current="page"` and isn't a link.
  */
-export function LevelNav({ current, county }: LevelNavProps) {
+export function LevelNav({ current, county, compact = false }: LevelNavProps) {
   const { t } = useTranslation("map");
   const label = useCountyLabel();
   const home = useHomeCounty();
@@ -63,8 +69,13 @@ export function LevelNav({ current, county }: LevelNavProps) {
   ];
 
   return (
-    <nav aria-label={t("levelNav.label")} className="mb-8">
-      <ol className="grid grid-cols-3 gap-2 border-b border-line pb-3 text-center">
+    <nav aria-label={t("levelNav.label")} className={compact ? "mb-6" : "mb-8"}>
+      <ol
+        className={cn(
+          "grid grid-cols-3 gap-2 text-center",
+          compact ? "text-sm" : "border-b border-line pb-3",
+        )}
+      >
         {levels.map(({ level, name, sublabel, href }, index) => {
           const here = level === current;
           const arrow = index === 0 ? "‹ " : "";
@@ -73,7 +84,8 @@ export function LevelNav({ current, county }: LevelNavProps) {
             <>
               <span
                 className={cn(
-                  "block font-semibold",
+                  "block",
+                  compact && !here ? "font-normal" : "font-semibold",
                   here ? "text-content" : "text-content-dim",
                 )}
               >
@@ -81,7 +93,13 @@ export function LevelNav({ current, county }: LevelNavProps) {
                 {name}
                 <span aria-hidden="true">{after}</span>
               </span>
-              <span className="block text-xs text-content-dim">{sublabel}</span>
+              <span
+                className={
+                  compact ? "sr-only" : "block text-xs text-content-dim"
+                }
+              >
+                {sublabel}
+              </span>
             </>
           );
           return (
@@ -91,7 +109,12 @@ export function LevelNav({ current, county }: LevelNavProps) {
                   aria-current="page"
                   // Ink, not gold: the marker that says "you are here" must
                   // reach 3:1 against the page (WCAG 1.4.11).
-                  className="block border-b-[3px] border-content px-2 py-1"
+                  className={cn(
+                    "block px-2 py-1",
+                    compact
+                      ? "underline decoration-2 underline-offset-4"
+                      : "border-b-[3px] border-content",
+                  )}
                 >
                   {body}
                 </span>

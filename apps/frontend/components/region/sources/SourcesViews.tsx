@@ -6,9 +6,7 @@ import { useFreshQuery } from "@/lib/use-fresh-query";
 import { isCountyFips } from "@/lib/shapes";
 import { countyHref } from "@/lib/region/counties";
 import {
-  GET_COUNTY_DATA_SOURCES,
   GET_DATA_SOURCES_INDEX,
-  type CountyDataSourcesData,
   type DataSourcesIndexData,
   type RegionDataSources,
 } from "@/lib/graphql/data-sources";
@@ -33,70 +31,6 @@ function Failed() {
     <p role="status" className="mt-6 text-content-dim">
       {t("dataSources.failed")}
     </p>
-  );
-}
-
-/**
- * One county's sources (#1600): `/region/county/06055/sources`. A county
- * this node doesn't cover says so, rather than listing nothing.
- */
-export function CountySourcesView({ fips }: Readonly<{ fips: string }>) {
-  const { t } = useTranslation("region");
-  const label = useCountyLabel();
-  const valid = isCountyFips(fips);
-  const read = useFreshQuery<CountyDataSourcesData>(GET_COUNTY_DATA_SOURCES, {
-    variables: { fips },
-    skip: !valid,
-  });
-  const region = read.data?.countyDataSources ?? null;
-
-  if (valid && read.loading) {
-    return <LoadingSkeleton count={4} height="h-16" />;
-  }
-  if (read.error && !region) return <Failed />;
-  if (!region) {
-    return (
-      <div>
-        <ViewHeading className="font-serif text-3xl text-content">
-          {t("dataSources.indexTitle")}
-        </ViewHeading>
-        <p className="mt-3 text-content-dim">{t("dataSources.notCovered")}</p>
-        <p className="mt-4">
-          <Link href="/region/sources" className="underline underline-offset-2">
-            {t("dataSources.everyCounty")}
-          </Link>
-        </p>
-      </div>
-    );
-  }
-  const county = label(region.regionName);
-  return (
-    <article>
-      <p className="text-sm">
-        <Link
-          href={countyHref(fips)}
-          prefetch={false}
-          className="underline underline-offset-2"
-        >
-          {t("dataSources.backToCounty", { county })}
-        </Link>
-      </p>
-      <ViewHeading className="mt-2 font-serif text-3xl text-content">
-        {t("dataSources.countyTitle", { county })}
-      </ViewHeading>
-      <p className="mt-3 max-w-prose text-content-dim">
-        {t("dataSources.countyIntro", { county })}
-      </p>
-      <ReadNote />
-      <div className="mt-6">
-        <DataSourceList sources={region.sources} />
-      </div>
-      <p className="mt-6 text-sm">
-        <Link href="/region/sources" className="underline underline-offset-2">
-          {t("dataSources.everyCounty")}
-        </Link>
-      </p>
-    </article>
   );
 }
 

@@ -134,6 +134,15 @@ describe("county page a11y (#1477)", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it.each(["representatives", "measures", "budget", "sources"] as const)(
+    "has no violations on the %s tab (#1635)",
+    async (tab) => {
+      mockPlace = { jurisdictions: [], loading: false, source: null };
+      const { container } = render(<CountyView fips="06097" tab={tab} />);
+      expect(await axe(container)).toHaveNoViolations();
+    },
+  );
+
   it("has no violations for a county that isn't found", async () => {
     const { container } = render(<CountyView fips="99999" />);
     expect(await axe(container)).toHaveNoViolations();

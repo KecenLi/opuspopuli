@@ -95,6 +95,24 @@ const SONOMA_HOME = [
   },
 ];
 
+/** What Sonoma spent: enough for its Budget and Sources tabs (#1635). */
+const spend = (metric: string, value: number) => ({
+  metric,
+  value,
+  marginOfError: null,
+  unit: "usd",
+  vintage: "FY 2023–24",
+  asOf: "2024-06-30",
+  stateValue: null,
+  sourceName: "Example Controller",
+  sourceUrl: "https://controller.example.gov/spending.csv",
+  retrievedAt: "2026-12-13T00:00:00.000Z",
+});
+const SONOMA_SPENDING = [
+  spend("total_spending", 1_048_647_525),
+  spend("spending_per_resident", 3994),
+];
+
 interface Body {
   query?: string;
   variables?: { fips?: string };
@@ -111,6 +129,10 @@ function answer(body: Body | null): unknown {
   if (query.includes("upcomingMeetings(")) {
     const fips = body?.variables?.fips ?? "";
     return { upcomingMeetings: fips === "06097" ? [NEXT_MEETING] : [] };
+  }
+  if (query.includes("countyStatistics(")) {
+    const fips = body?.variables?.fips ?? "";
+    return { countyStatistics: fips === "06097" ? SONOMA_SPENDING : [] };
   }
   if (query.includes("countyThresholds")) {
     return { countyThresholds: THRESHOLDS };
@@ -201,31 +223,44 @@ test.describe("County page (#1477), signed out", () => {
       page.getByRole("heading", { level: 1, name: "Sonoma County" }),
     ).toBeVisible();
     await expect(
-      page
-        .getByRole("region", { name: "How far your voice carries" })
-        .getByText("Next board meeting"),
+      page.getByRole("region", { name: "Next board meeting" }),
     ).toBeVisible();
+    // Not your county: what you can do says how to find your own.
+    await expect(
+      page.getByRole("region", { name: "What you can do" }).getByRole("link", {
+        name: "Tell us where you live to see who represents you.",
+      }),
+    ).toBeVisible();
+    // The board is its own tab, at its own address (#1635).
+    await page
+      .getByRole("navigation", { name: "County sections" })
+      .getByRole("link", { name: "Representatives" })
+      .click();
+    await expect(page).toHaveURL(/\/region\/county\/06097\/representatives$/);
     const board = page.getByRole("region", { name: "The board: 5 seats" });
     await expect(board.getByRole("listitem")).toHaveCount(5);
-    // Not your county: no Act band, whose tools stay with your own county.
-    await expect(
-      page.getByRole("region", { name: "What you can do" }),
-    ).toHaveCount(0);
   });
 
   test("shows a county with no roster as its figures alone, with no empty sections", async ({
     page,
   }) => {
-    await page.goto("/region/county/06003");
+    await page.goto("/region/county/06003/measures");
     await expect(
       page.getByRole("heading", { level: 1, name: "Alpine County" }),
     ).toBeVisible();
-    // Without seats there are no residents per seat; what goes on the
-    // ballot stands alone (#1553).
-    await expect(page.locator("[data-section]")).toHaveCount(1);
-    await expect(page.locator('[data-section="decisions"]')).toBeVisible();
+    // Without seats there are no residents per seat and no board tab; what
+    // goes on the ballot stands alone (#1553, #1635).
     await expect(
-      page.getByRole("heading", { level: 2, name: "What goes on the ballot" }),
+      page
+        .getByRole("navigation", { name: "County sections" })
+        .getByRole("link", { name: "Representatives" }),
+    ).toHaveCount(0);
+    await expect(page.locator('[data-section="ballot"]')).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "You can go around the board",
+      }),
     ).toBeVisible();
     await expect(page.getByText(/The board/)).toHaveCount(0);
   });
@@ -257,14 +292,23 @@ test.describe("County page (#1477), signed out", () => {
     ).toBeVisible();
   });
 
-  test("passes axe", async ({ page }) => {
-    await page.goto("/region/county/06097");
-    await expect(page.locator('[data-section="board"]')).toBeVisible();
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
-    expect(results.violations).toEqual([]);
-  });
+  for (const [tab, section] of [
+    ["", "voice"],
+    ["/representatives", "board"],
+    ["/measures", "ballot"],
+    ["/budget", "budget"],
+    ["/sources", "sources"],
+  ] as const) {
+    const title = tab ? `passes axe on ${tab}` : "passes axe";
+    test(title, async ({ page }) => {
+      await page.goto(`/region/county/06097${tab}`);
+      await expect(page.locator(`[data-section="${section}"]`)).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(results.violations).toEqual([]);
+    });
+  }
 });
 
 test.describe("County page (#1477), signed in, living in Sonoma", () => {
@@ -279,24 +323,23 @@ test.describe("County page (#1477), signed in, living in Sonoma", () => {
     await expect(act).toBeVisible();
     await expect(act.getByText("Your board member")).toBeVisible();
     await expect(act.getByText("Lynda Hopkins")).toBeVisible();
-    // The next meeting is beside how far your voice carries (#1553).
-    await expect(
-      page
-        .getByRole("region", { name: "How far your voice carries" })
-        .getByRole("link", { name: "Agenda" }),
-    ).toBeVisible();
+    // The next meeting and its agenda are in what you can do (#1635).
+    await expect(act.getByRole("link", { name: "Agenda" })).toBeVisible();
     expect((await sectionsInOrder(page))[0]).toBe("act");
   });
 
-  test("shows another county without your Act band", async ({ page }) => {
+  test("shows another county without your seat or legislators", async ({
+    page,
+  }) => {
     await page.goto("/region/county/06003");
     await expect(
       page.getByRole("heading", { level: 1, name: "Alpine County" }),
     ).toBeVisible();
+    const act = page.getByRole("region", { name: "What you can do" });
+    await expect(act.getByText("Your state legislators")).toHaveCount(0);
     await expect(
-      page.getByRole("region", { name: "What you can do" }),
-    ).toHaveCount(0);
-    await expect(page.locator("[data-section]")).toHaveCount(1);
+      act.getByRole("link", { name: "Go to your county" }),
+    ).toBeVisible();
   });
 
   test("lands on /region in your own county, with all counties a tap away (Q5)", async ({

@@ -49,7 +49,8 @@ export function typeLabel(t: TFunction, dataType: string): string {
   );
 }
 
-function reasonText(t: TFunction, reason: string | null): string {
+/** Why a source can't be read, in the reader's language. */
+export function reasonText(t: TFunction, reason: string | null): string {
   return t(
     `dataSources.reason.${reason && KNOWN_REASONS.has(reason) ? reason : "not-found"}`,
   );
@@ -256,15 +257,14 @@ export function SourceLine({
 }
 
 /**
- * "Where this comes from" at the foot of a county's page (#1600): every kind
- * of data, read or not, and a link to the county's full sources page.
+ * "Where this comes from", the county's Sources tab (#1600, #1635): every
+ * kind of data, read or not, with what a read means and a link to every
+ * county's sources.
  */
 export function CountySourcesSection({
-  fips,
   sources,
   failed = false,
 }: Readonly<{
-  fips: string;
   sources: readonly DataSource[] | null;
   failed?: boolean;
 }>) {
@@ -280,17 +280,18 @@ export function CountySourcesSection({
           {t("dataSources.failed")}
         </p>
       ) : (
-        <div className="mt-1">
-          <DataSourceList sources={sources ?? []} />
-        </div>
+        <>
+          <p className="mt-2 max-w-prose text-sm text-content-dim">
+            {t("dataSources.readNote")}
+          </p>
+          <div className="mt-1">
+            <DataSourceList sources={sources ?? []} />
+          </div>
+        </>
       )}
       <p className="mt-2 text-sm">
-        <Link
-          href={`/region/county/${fips}/sources`}
-          prefetch={false}
-          className="underline underline-offset-2"
-        >
-          {t("dataSources.allSources")}
+        <Link href="/region/sources" className="underline underline-offset-2">
+          {t("dataSources.everyCounty")}
         </Link>
       </p>
     </section>

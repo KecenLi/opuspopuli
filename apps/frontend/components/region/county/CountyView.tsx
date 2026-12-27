@@ -20,30 +20,32 @@ import {
   type CountyStatisticsData,
   type CountyThresholdsData,
   type CountyViewData,
+  type CountyBoard,
+  type CountyMeeting,
+  type CountyStatistic,
+  type CountyThreshold,
 } from "@/lib/graphql/counties";
 import {
   activitySince,
   civicActivityOf,
   listOf,
+  type CivicActivity,
 } from "@/lib/region/county-figures";
-import { isCountyFips } from "@/lib/shapes";
+import { isCountyFips, type CountyShapes } from "@/lib/shapes";
 import { findByType } from "@/lib/region-stack";
 import { useFreshQuery } from "@/lib/use-fresh-query";
 import { countyHref } from "@/lib/region/counties";
 import { useCountyShapesFileState } from "@/lib/shapes/use-shape-file";
-import {
-  boardInAct,
-  countySections,
-  type CountyFacts,
-  type CountySection,
-} from "@/lib/region/county-sections";
+import { actHasContent, type CountyFacts } from "@/lib/region/county-sections";
+import { countyTabs, type CountyTab } from "@/lib/region/county-tabs";
+import { moneyStakeOf, type MoneyStake } from "@/lib/region/county-decisions";
 import { useCountySupervisorsStatus } from "@/lib/hooks/useCountySupervisors";
 import {
   GET_COUNTY_DATA_SOURCES,
   sourcesOf,
   type CountyDataSourcesData,
+  type DataSource,
 } from "@/lib/graphql/data-sources";
-import { CountySourcesSection } from "@/components/region/sources/DataSources";
 import { useStateLegislatorsStatus } from "@/lib/hooks/useStateLegislators";
 import { useJurisdictions } from "@/components/region/JurisdictionsContext";
 import { ViewHeading } from "@/components/ui/ViewHeading";
@@ -52,58 +54,37 @@ import { LevelNav } from "@/components/region/LevelNav";
 import { CountyShape } from "@/components/map/CountyShape";
 import { ErrorState, LoadingSkeleton } from "@/components/region/ListStates";
 import { useCountyLabel } from "@/components/region/statewide/useCountyLabel";
-import { ActBand, BoardSection } from "./CountySections";
-import { VoiceSection } from "./VoiceSection";
-import { voiceOf } from "@/lib/region/county-voice";
-import { Decisions } from "./Decisions";
+import { BoardProfiles } from "./BoardProfiles";
+import { CountyTabNav, OverviewStrip, TabMissing } from "./CountyTabs";
+import { useStripItems } from "./CountyTabContent";
+import { ActionBand } from "./CountyBand";
+import {
+  BallotCards,
+  BoardSummary,
+  BudgetPanel,
+  FigureTiles,
+  MeasureCards,
+  MeetingCard,
+  SourcesTable,
+  VoiceCard,
+} from "./CountyPanels";
+import { voiceOf, type Voice } from "@/lib/region/county-voice";
 import { EveryFigure } from "./EveryFigure";
 
 /**
- * Where each section sits on a wide screen (§2.8): the Act band across the
- * top, then how far your voice carries on the left, the shape in the
- * centre, the board on the right. The document itself is in reading order, the order a phone shows
- * and a screen reader or the Tab key follows (WCAG 1.3.2, 2.4.3); the grid
- * only places it. With no Act row, the columns take the first row, so no
- * empty row sits above them.
+ * Any county, for anyone (#1477), in tabs (#1635). Above them, on every tab,
+ * what you can do (R3): in your own county your supervisor and legislators,
+ * in another where to find yours; the next meeting in both. A tab, or a
+ * card in it, without sourced data isn't rendered (§3).
  */
-function placement(section: CountySection, hasTopRow: boolean): string {
-  const row = hasTopRow
-    ? "min-[1000px]:row-start-2"
-    : "min-[1000px]:row-start-1";
-  switch (section) {
-    case "act":
-      return "min-[1000px]:col-span-3 min-[1000px]:row-start-1";
-    case "voice":
-      return `min-[1000px]:col-start-1 ${row}`;
-    case "shape":
-      return `min-[1000px]:col-start-2 ${row}`;
-    case "board":
-      return `min-[1000px]:col-start-3 ${row}`;
-    case "decisions":
-      // Full width, below the columns.
-      return hasTopRow
-        ? "min-[1000px]:col-span-3 min-[1000px]:row-start-3"
-        : "min-[1000px]:col-span-3 min-[1000px]:row-start-2";
-    case "figures":
-      // Full width, below the decisions.
-      return hasTopRow
-        ? "min-[1000px]:col-span-3 min-[1000px]:row-start-4"
-        : "min-[1000px]:col-span-3 min-[1000px]:row-start-3";
-    case "sources":
-      // Full width, last.
-      return hasTopRow
-        ? "min-[1000px]:col-span-3 min-[1000px]:row-start-5"
-        : "min-[1000px]:col-span-3 min-[1000px]:row-start-4";
-  }
-}
-
-/**
- * Any county, for anyone (#1477). In the reader's own county, what they can
- * act on comes first (R3); another county leads with its shape, board and
- * how far your voice carries. A section without sourced data isn't
- * rendered (§3).
- */
-export function CountyView({ fips }: Readonly<{ fips: string }>) {
+export function CountyView({
+  fips,
+  tab = "overview",
+}: Readonly<{
+  fips: string;
+  /** The tab its address names (#1635); the county's own page is the overview. */
+  tab?: CountyTab;
+}>) {
   const { t } = useTranslation("map");
   const label = useCountyLabel();
   const valid = isCountyFips(fips);
@@ -191,19 +172,20 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   // render "your board" and then narrow it to one seat a moment later. And
   // for the county's outline, whatever its proportions, so the shape isn't
   // inserted into a page that has already drawn (#1111).
-  const waiting =
-    !shapeRead.settled ||
-    thresholds.loading ||
-    view.loading ||
-    nextMeeting.loading ||
-    stats.loading ||
-    legislature.loading ||
-    activityRead.loading ||
-    nextElection.loading ||
-    sourcesRead.loading ||
-    placeLoading ||
-    seat.loading ||
-    reps.loading;
+  const waiting = anyLoading([
+    { loading: !shapeRead.settled },
+    thresholds,
+    view,
+    nextMeeting,
+    stats,
+    legislature,
+    activityRead,
+    nextElection,
+    sourcesRead,
+    { loading: placeLoading },
+    seat,
+    reps,
+  ]);
   if (waiting || !county) {
     return <LoadingSkeleton count={4} height="h-20" />;
   }
@@ -215,16 +197,7 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   const electionFailed = isHome && Boolean(nextElection.error);
   const upcoming = nextElection.data?.nextElection ?? null;
   const election = isHome ? upcoming : null;
-  // Your own seat only where district lines place you in one (§2.9). The
-  // seat lookup returns the whole board when it can't place you, so one row
-  // means "yours" only on a board with more than one seat.
-  const ownSeat =
-    isHome &&
-    board?.districtLinesLoaded &&
-    board.seatCount > 1 &&
-    supervisors.length === 1
-      ? supervisors[0]
-      : null;
+  const ownSeat = isHome ? ownSeatOf(board, supervisors) : null;
 
   // The reader's own supervisor district, from where they live, filled on
   // the map (#1553). Only in their own county; the map draws it only if it
@@ -233,7 +206,8 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
     ? findByType(jurisdictions, "COUNTY_SUPERVISOR_DISTRICT")?.jurisdiction.id
     : undefined;
   const statistics = stats.data?.countyStatistics ?? [];
-  const seatCount = board?.loaded ? board.seatCount : 0;
+  const loadedBoard = board?.loaded ? board : null;
+  const seatCount = loadedBoard?.seatCount ?? 0;
   const voice = voiceOf(
     county,
     statistics,
@@ -260,86 +234,33 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
   };
   const dataSources = sourcesRead.data?.countyDataSources ?? null;
   const sourcesFailed = Boolean(sourcesRead.error) && !dataSources;
-  const sections = countySections({
+  const money = moneyStakeOf(statistics);
+  const tabs = countyTabs({
     ...facts,
     hasSources: dataSources !== null || sourcesFailed,
+    hasMoney: money !== null,
   });
-  const boardSources = sourcesOf(dataSources, "representatives");
-  const hasTopRow = sections[0] === "act";
   const name = label(county.name);
-
-  const render: Record<CountySection, () => React.ReactNode> = {
-    act: () => (
-      <ActBand
-        election={election}
-        electionFailed={electionFailed}
-        ownSeat={ownSeat}
-        board={boardInAct(facts) ? (board?.members ?? null) : null}
-        boardSaved={ownSeat ? seat.saved : view.stale}
-        legislators={legislators}
-        boardSources={boardSources}
-      />
-    ),
-    shape: () =>
-      shapes ? (
-        <CountyShape shapes={shapes} highlightId={ownDistrictId} />
-      ) : null,
-    voice: () => (
-      <VoiceSection
-        voice={voice}
-        countyFips={county.fips}
-        meeting={meeting}
-        meetingFailed={meetingFailed}
-        showComment={isHome}
-        saved={thresholds.stale || stats.stale || legislature.stale}
-        meetingSources={sourcesOf(dataSources, "meetings")}
-      />
-    ),
-    board: () =>
-      board ? (
-        <BoardSection
-          members={board.members}
-          seatCount={board.seatCount}
-          saved={view.stale}
-          sources={boardSources}
-        />
-      ) : null,
-    decisions: () => (
-      <Decisions
-        county={county}
-        statistics={statistics}
-        thresholdsSaved={thresholds.stale}
-        seatCount={seatCount}
-        election={upcoming}
-        activity={activity}
-        reader={{
-          isHome,
-          ownSeat,
-          // The Act band lists them: only then can a "write" move point there.
-          boardContacts: boardInAct(facts) && (board?.members.length ?? 0) > 0,
-          homeHref: !isHome && homeFips ? countyHref(homeFips) : null,
-          // The Act band quotes the agenda on how to comment.
-          commentOnPage: isHome && Boolean(meeting?.publicComment),
-        }}
-      />
-    ),
-    figures: () => (
-      <EveryFigure
-        county={county}
-        statistics={statistics}
-        seatCount={seatCount}
-        failed={Boolean(stats.error)}
-        activity={activity}
-        activityFailed={activityFailed}
-      />
-    ),
-    sources: () => (
-      <CountySourcesSection
-        fips={county.fips}
-        sources={dataSources?.sources ?? null}
-        failed={sourcesFailed}
-      />
-    ),
+  const panel: PanelInput = {
+    tab,
+    tabs,
+    county,
+    statistics,
+    statsFailed: Boolean(stats.error),
+    board: loadedBoard,
+    boardSaved: view.stale,
+    boardSources: sourcesOf(dataSources, "representatives"),
+    voice,
+    voiceSaved: thresholds.stale || stats.stale || legislature.stale,
+    thresholdsSaved: thresholds.stale,
+    meeting,
+    activity,
+    activityFailed,
+    money,
+    sources: dataSources?.sources ?? null,
+    sourcesFailed,
+    shapes,
+    ownDistrictId,
   };
 
   return (
@@ -347,36 +268,251 @@ export function CountyView({ fips }: Readonly<{ fips: string }>) {
       <LevelNav
         current="COUNTY"
         county={{ fips: county.fips, name: county.name }}
+        compact
       />
-      <header>
-        <ViewHeading className="font-serif text-3xl text-content">
-          {name}
-        </ViewHeading>
-        <p className="mt-1 text-sm">
-          <Link
-            href="/region/counties"
-            className="underline underline-offset-2"
-          >
-            {t("countyView.allCounties")}
-          </Link>
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <ViewHeading className="font-serif text-4xl text-content">
+            {name}
+          </ViewHeading>
+          <p className="mt-1 text-sm">
+            <Link
+              href="/region/counties"
+              className="underline underline-offset-2"
+            >
+              {t("countyView.allCounties")}
+            </Link>
+          </p>
+        </div>
         <MakeHomeCounty fips={county.fips} />
       </header>
-      <div
-        className="mt-8 flex flex-col gap-8 min-[1000px]:grid min-[1000px]:grid-cols-3 min-[1000px]:gap-10"
-        data-testid="county-sections"
-      >
-        {sections.map((section) => (
-          <div
-            key={section}
-            data-section={section}
-            className={placement(section, hasTopRow)}
-          >
-            {render[section]()}
-          </div>
-        ))}
-      </div>
+      {actHasContent(facts) && (
+        <ActionBand
+          input={{
+            fips: county.fips,
+            isHome,
+            ownSeat,
+            boardLoaded: Boolean(board?.loaded),
+            boardSaved: ownSeat ? seat.saved : view.stale,
+            homeHref: isHome ? null : homeHrefOf(homeFips),
+            meeting,
+            meetingFailed,
+            election,
+            electionFailed,
+            legislators,
+          }}
+        />
+      )}
+      <CountyTabNav fips={county.fips} tabs={tabs} current={tab} />
+      {tabs.includes(tab) ? (
+        <div
+          className="mt-6 flex flex-col gap-6"
+          data-testid="county-sections"
+          data-tab={tab}
+        >
+          <TabPanel input={panel} />
+        </div>
+      ) : (
+        <TabMissing fips={county.fips} />
+      )}
     </article>
+  );
+}
+
+/** Where a visitor's own county is, if they've told us. */
+function homeHrefOf(homeFips: string | null | undefined): string | null {
+  return homeFips ? countyHref(homeFips) : null;
+}
+
+/** Whether any of the page's reads is still out. */
+function anyLoading(reads: readonly { loading: boolean }[]): boolean {
+  return reads.some((read) => read.loading);
+}
+
+/**
+ * Your own seat only where district lines place you in one (§2.9). The seat
+ * lookup returns the whole board when it can't place you, so one row means
+ * "yours" only on a board with more than one seat.
+ */
+function ownSeatOf<T>(
+  board: CountyViewData["countyBoard"] | undefined,
+  supervisors: readonly T[],
+): T | null {
+  if (!board?.districtLinesLoaded || board.seatCount <= 1) return null;
+  return supervisors.length === 1 ? supervisors[0] : null;
+}
+
+/** What a tab's panel is drawn from: everything the page has read. */
+interface PanelInput {
+  readonly tab: CountyTab;
+  readonly tabs: readonly CountyTab[];
+  readonly county: CountyThreshold;
+  readonly statistics: readonly CountyStatistic[];
+  readonly statsFailed: boolean;
+  readonly board: CountyBoard | null;
+  readonly boardSaved: boolean;
+  readonly boardSources: readonly DataSource[];
+  readonly voice: Voice | null;
+  /** The voice's figures are the device's saved copy (#1551). */
+  readonly voiceSaved: boolean;
+  /** The threshold is the device's saved copy (#1551). */
+  readonly thresholdsSaved: boolean;
+  readonly meeting: CountyMeeting | null;
+  readonly activity: CivicActivity | null;
+  readonly activityFailed: boolean;
+  readonly money: MoneyStake | null;
+  readonly sources: readonly DataSource[] | null;
+  readonly sourcesFailed: boolean;
+  readonly shapes: CountyShapes | null;
+  readonly ownDistrictId: string | undefined;
+}
+
+/** The tab's own content, as the design draws it (#1635). */
+function TabPanel({ input }: Readonly<{ input: PanelInput }>) {
+  switch (input.tab) {
+    case "overview":
+      return <OverviewPanel input={input} />;
+    case "representatives":
+      return input.board ? (
+        <div data-section="board" className="flex flex-col gap-4">
+          <BoardSummary
+            seatCount={input.board.seatCount}
+            districts={input.board.districtLinesLoaded}
+            voice={input.voice}
+            statistics={input.statistics}
+          />
+          <BoardProfiles
+            members={input.board.members}
+            seatCount={input.board.seatCount}
+            saved={input.boardSaved}
+            sources={input.boardSources}
+          />
+        </div>
+      ) : null;
+    case "measures":
+      return (
+        <>
+          <div data-section="ballot">
+            <BallotCards
+              county={input.county}
+              statistics={input.statistics}
+              activity={input.activity}
+              saved={input.thresholdsSaved}
+            />
+          </div>
+          {(input.activityFailed ||
+            (input.activity?.ballots.length ?? 0) > 0) && (
+            <div data-section="measures">
+              <MeasureCards
+                activity={input.activity}
+                failed={input.activityFailed}
+              />
+            </div>
+          )}
+        </>
+      );
+    case "budget":
+      return input.money ? (
+        <div data-section="budget">
+          <BudgetPanel money={input.money} />
+        </div>
+      ) : null;
+    case "sources":
+      return <SourcesPanel input={input} />;
+  }
+}
+
+/**
+ * The overview: a card for each other tab, the map beside the next meeting
+ * and how far your voice carries, then the county's figures at a glance.
+ */
+function OverviewPanel({ input }: Readonly<{ input: PanelInput }>) {
+  const items = useStripItems({
+    tabs: input.tabs.filter((t) => t !== "overview"),
+    county: input.county,
+    seatCount: input.board?.seatCount ?? 0,
+    voice: input.voice,
+    activity: input.activity,
+    money: input.money,
+    sources: input.sources,
+  });
+  const side = input.meeting !== null || input.voice !== null;
+  return (
+    <>
+      <OverviewStrip fips={input.county.fips} items={items} />
+      {(input.shapes || side) && (
+        <div className="grid gap-4 min-[1000px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          {input.shapes && (
+            <div
+              data-section="shape"
+              className="rounded-lg border border-line bg-surface p-5"
+            >
+              <CountyShape
+                shapes={input.shapes}
+                highlightId={input.ownDistrictId}
+              />
+            </div>
+          )}
+          {side && (
+            <div className="flex flex-col gap-4" data-section="voice">
+              <MeetingCard meeting={input.meeting} />
+              <VoiceCard voice={input.voice} saved={input.voiceSaved} />
+            </div>
+          )}
+        </div>
+      )}
+      {(input.statsFailed || input.statistics.length > 0) && (
+        <div data-section="figures-glance">
+          <FigureTiles
+            fips={input.county.fips}
+            statistics={input.statistics}
+            failed={input.statsFailed}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Every source in one table, then every figure with its own, folded. */
+function SourcesPanel({ input }: Readonly<{ input: PanelInput }>) {
+  const { t } = useTranslation("map");
+  const hasFigures =
+    input.statsFailed ||
+    input.activityFailed ||
+    input.activity !== null ||
+    input.statistics.length > 0;
+  return (
+    <>
+      {(input.sources ||
+        input.sourcesFailed ||
+        input.statistics.length > 0) && (
+        <div data-section="sources">
+          <SourcesTable
+            sources={input.sources}
+            failed={input.sourcesFailed}
+            statistics={input.statistics}
+          />
+        </div>
+      )}
+      {hasFigures && (
+        <details data-section="figures" className="group">
+          <summary className="cursor-pointer font-semibold underline underline-offset-2">
+            {t("countyView.figures.title")}
+          </summary>
+          <div className="mt-4">
+            <EveryFigure
+              county={input.county}
+              statistics={input.statistics}
+              seatCount={input.board?.seatCount ?? 0}
+              failed={input.statsFailed}
+              activity={input.activity}
+              activityFailed={input.activityFailed}
+            />
+          </div>
+        </details>
+      )}
+    </>
   );
 }
 

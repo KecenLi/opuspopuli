@@ -243,20 +243,23 @@ describe("SourceLine (#1600)", () => {
 });
 
 describe("CountySourcesSection (#1600)", () => {
-  it("lists every kind of data and links the county's full sources page", () => {
-    render(<CountySourcesSection fips="06055" sources={[read, blocked]} />);
+  it("lists every kind of data, says what a read means, and links every county's sources (#1635)", () => {
+    render(<CountySourcesSection sources={[read, blocked]} />);
 
     expect(
       screen.getByRole("heading", { name: "Where this comes from" }),
     ).toBeInTheDocument();
     expect(screen.getAllByTestId("data-source")).toHaveLength(2);
     expect(
-      screen.getByRole("link", { name: "All sources and when we read them" }),
-    ).toHaveAttribute("href", "/region/county/06055/sources");
+      screen.getByText(/doesn.t guarantee every detail/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Every county's sources" }),
+    ).toHaveAttribute("href", "/region/sources");
   });
 
   it("says when the sources couldn't be read", () => {
-    render(<CountySourcesSection fips="06055" sources={null} failed />);
+    render(<CountySourcesSection sources={null} failed />);
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "We couldn't load where this data comes from.",

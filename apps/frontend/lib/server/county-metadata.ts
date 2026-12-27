@@ -110,3 +110,62 @@ export async function countyMetadata(
     },
   };
 }
+
+/** What a county's tab says of itself, by its county's name (#1635). */
+const TAB_META: Record<
+  "representatives" | "measures" | "budget" | "sources",
+  { title: (name: string) => string; description: (name: string) => string }
+> = {
+  representatives: {
+    title: (name) => `${name}: representatives`,
+    description: (name) =>
+      `Who sits on ${name}'s board, by district, with how to reach each member.`,
+  },
+  measures: {
+    title: (name) => `${name}: measures`,
+    description: (name) =>
+      `The measures on ${name}'s recent ballots, and how many signatures put one there.`,
+  },
+  budget: {
+    title: (name) => `${name}: budget`,
+    description: (name) =>
+      `What ${name} spent, in all and for every resident, and on what.`,
+  },
+  sources: {
+    title: (name) => `${name}: data sources`,
+    description: (name) =>
+      `Who publishes ${name}'s data on Opus Populi, when it was last checked and read, and what can't be read yet, and why.`,
+  },
+};
+
+/**
+ * A county tab's metadata (#1635): the county's own, retitled, at the tab's
+ * own address. Its preview is the site's image, not the county's card, which
+ * pictures the overview: its own openGraph and twitter, since Next replaces
+ * the layout's blocks rather than merging them.
+ */
+export async function countyTabMetadata(
+  fips: string,
+  tab: keyof typeof TAB_META,
+  query: typeof edgeQuery = edgeQuery,
+): Promise<Metadata> {
+  const county = await countyMetadata(fips, query, async () => null);
+  const name = typeof county.title === "string" ? county.title : "County";
+  const meta = TAB_META[tab];
+  const title = meta.title(name);
+  const description = meta.description(name);
+  const canonical = `${countyPath(fips)}/${tab}`;
+  return {
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: { title, description, url: canonical, images: [SITE_IMAGE] },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [SITE_IMAGE.url],
+    },
+    ...(county.robots ? { robots: county.robots } : {}),
+  };
+}

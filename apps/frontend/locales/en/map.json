@@ -69,12 +69,19 @@
       "workingState": "Each {{member}}: {{state}}'s population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand.",
       "populationSource": "Population",
       "nextMeeting": "Your next chance to be heard",
-      "workingStateUnnamed": "Each {{member}}: the state's population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand."
+      "workingStateUnnamed": "Each {{member}}: the state's population, {{population}}, divided by its {{districts}} {{chamber}} districts, to the nearest thousand.",
+      "scale": "Your voice: one among the people each represents",
+      "fewer": "The fewer people each official represents, the further your voice carries.",
+      "oneIn": "1 in {{value}}",
+      "oneInAbout": "1 in about {{value}}"
     },
     "board": {
       "title_one": "The board: {{count}} seat",
       "title_other": "The board: {{count}} seats",
-      "district": "District {{district}}"
+      "district": "District {{district}}",
+      "website": "Website",
+      "profile": "Full profile",
+      "aiBio": "This summary was written by AI and may contain errors."
     },
     "entity": "this county",
     "makeHome": "I live here",
@@ -183,7 +190,8 @@
       "writeTo": "Write to {{name}}",
       "writeBoard": "Contact the board",
       "recent": "Measures on the county's recent ballots",
-      "ofHundred": "{{count}} of 100"
+      "ofHundred": "{{count}} of 100",
+      "aiSummaries": "The summaries are AI-generated from each measure's text and may contain errors. Each measure's page links its text."
     },
     "figures": {
       "title": "Every figure, with its source",
@@ -238,6 +246,102 @@
     "law": {
       "citation": "Set by <0>{{citation}}</0>.",
       "notPassing": "Qualifying a measure is not passing one: the voters decide."
+    },
+    "tabs": {
+      "label": "County sections",
+      "overview": "Overview",
+      "representatives": "Representatives",
+      "measures": "Measures",
+      "budget": "Budget",
+      "sources": "Sources",
+      "missing": "This county has nothing sourced for this tab yet.",
+      "toOverview": "Back to the county's overview"
+    },
+    "strip": {
+      "title": "In this county",
+      "seats_one": "{{count}} seat",
+      "seats_other": "{{count}} seats",
+      "perSeat": "{{residents}} residents each",
+      "board": "Who sits on the board",
+      "measures_one": "{{count}} measure on {{date}}",
+      "measures_other": "{{count}} measures on {{date}}",
+      "ballot": "The ballot",
+      "signatures": "{{signatures}} signatures put a measure on the ballot",
+      "perResident": "{{amount}} per resident",
+      "spent": "{{total}} spent, {{vintage}}",
+      "sources_one": "{{count}} kind of data",
+      "sources_other": "{{count}} kinds of data",
+      "unread_one": "{{count}} can't be read yet",
+      "unread_other": "{{count}} can't be read yet",
+      "allRead": "All read",
+      "figures": "Every figure",
+      "figuresLine": "Each with its source"
+    },
+    "band": {
+      "everyMember": "Every member's contact",
+      "findYours": "Tell us where you live to see who represents you.",
+      "yoursElsewhere": "Your own {{boardMember}} is on your county's page."
+    },
+    "overview": {
+      "figures": "The county at a glance",
+      "sourcesLink": "Every figure names its source on the Sources tab",
+      "people_one": "{{people}} person",
+      "people_other": "{{people}} people",
+      "ofHundred": "{{count}} of 100",
+      "households": "households",
+      "tiles": {
+        "population": "Residents",
+        "registered_voters": "Registered voters",
+        "turnout_registered": "Turnout of registered voters",
+        "unincorporated_share": "Live outside any city",
+        "median_household_income": "Median household income",
+        "poverty_rate": "Below the poverty line",
+        "median_gross_rent": "Median monthly rent",
+        "rent_burden": "Rent and pay 30% or more of income",
+        "language_other_than_english": "Speak another language at home",
+        "median_age": "Median age"
+      }
+    },
+    "reps": {
+      "seats_one": "{{count}} seat",
+      "seats_other": "{{count}} seats",
+      "seatsByDistrict_one": "{{count}} seat, one per district",
+      "seatsByDistrict_other": "{{count}} seats, one per district",
+      "perSeat": "Each answers to {{residents}} residents",
+      "turnout": "{{turnout}} of registered voters voted, {{vintage}}"
+    },
+    "measures": {
+      "onBallot": "On the ballot",
+      "aroundBoard": "You can go around the board",
+      "signatures": "{{signatures}} signatures put a measure on the county ballot.",
+      "signaturesOneIn": "{{signatures}} signatures put a measure on the county ballot, one for every {{oneIn}} registered voters.",
+      "open": "Text and analysis",
+      "openNamed": "{{title}}: text and analysis"
+    },
+    "budget": {
+      "spent": "What the county spent, {{vintage}}",
+      "perHundred": "For every $100"
+    },
+    "sources": {
+      "data": "Data",
+      "publisher": "Published by",
+      "kind": "Kind",
+      "lastRead": "Last read",
+      "status": "Status",
+      "read": "Read",
+      "cantRead": "Can't read yet",
+      "confirmed": "Checked {{date}}",
+      "published": "Published figures, {{vintage}}",
+      "why": "In the way: {{reason}}",
+      "topics": {
+        "population": "Population",
+        "voting": "Voters and turnout",
+        "spending": "Spending",
+        "housing": "Housing costs",
+        "income": "Income and poverty",
+        "people": "Language and age",
+        "other": "Other figures"
+      }
     }
   },
   "countiesTitle": "All counties",

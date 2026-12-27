@@ -69,12 +69,19 @@
       "workingState": "Cada {{member}}: la población de {{state}}, {{population}}, dividida entre los {{districts}} distritos de su {{chamber}}, al millar más cercano.",
       "populationSource": "Población",
       "nextMeeting": "Tu próxima oportunidad de ser escuchado",
-      "workingStateUnnamed": "Cada {{member}}: la población del estado, {{population}}, dividida entre los {{districts}} distritos de su {{chamber}}, al millar más cercano."
+      "workingStateUnnamed": "Cada {{member}}: la población del estado, {{population}}, dividida entre los {{districts}} distritos de su {{chamber}}, al millar más cercano.",
+      "scale": "Su voz: una entre las personas que representa cada uno",
+      "fewer": "Cuantas menos personas representa cada cargo electo, más lejos llega su voz.",
+      "oneIn": "1 de {{value}}",
+      "oneInAbout": "1 de unas {{value}}"
     },
     "board": {
       "title_one": "La junta: {{count}} escaño",
       "title_other": "La junta: {{count}} escaños",
-      "district": "Distrito {{district}}"
+      "district": "Distrito {{district}}",
+      "website": "Sitio web",
+      "profile": "Perfil completo",
+      "aiBio": "Este resumen lo escribió una IA y puede contener errores."
     },
     "entity": "este condado",
     "makeHome": "Vivo aquí",
@@ -183,7 +190,8 @@
       "writeTo": "Escribir a {{name}}",
       "writeBoard": "Contactar a la junta",
       "recent": "Medidas en las boletas recientes del condado",
-      "ofHundred": "{{count}} de 100"
+      "ofHundred": "{{count}} de 100",
+      "aiSummaries": "Los resúmenes los genera una IA a partir del texto de cada medida y pueden contener errores. La página de cada medida enlaza su texto."
     },
     "figures": {
       "title": "Cada cifra, con su fuente",
@@ -238,6 +246,102 @@
     "law": {
       "citation": "Lo establece <0>{{citation}}</0>.",
       "notPassing": "Calificar una medida no es aprobarla: deciden los votantes."
+    },
+    "tabs": {
+      "label": "Secciones del condado",
+      "overview": "Resumen",
+      "representatives": "Representantes",
+      "measures": "Medidas",
+      "budget": "Presupuesto",
+      "sources": "Fuentes",
+      "missing": "Este condado aún no tiene datos con fuente para esta pestaña.",
+      "toOverview": "Volver al resumen del condado"
+    },
+    "strip": {
+      "title": "En este condado",
+      "seats_one": "{{count}} escaño",
+      "seats_other": "{{count}} escaños",
+      "perSeat": "{{residents}} residentes cada uno",
+      "board": "Quién forma la junta",
+      "measures_one": "{{count}} medida el {{date}}",
+      "measures_other": "{{count}} medidas el {{date}}",
+      "ballot": "La boleta",
+      "signatures": "{{signatures}} firmas ponen una medida en la boleta",
+      "perResident": "{{amount}} por residente",
+      "spent": "{{total}} gastados, {{vintage}}",
+      "sources_one": "{{count}} tipo de datos",
+      "sources_other": "{{count}} tipos de datos",
+      "unread_one": "{{count}} aún no se puede leer",
+      "unread_other": "{{count}} aún no se pueden leer",
+      "allRead": "Todo leído",
+      "figures": "Cada cifra",
+      "figuresLine": "Cada una con su fuente"
+    },
+    "band": {
+      "everyMember": "El contacto de cada miembro",
+      "findYours": "Dinos dónde vives para ver quién te representa.",
+      "yoursElsewhere": "Tu propio {{boardMember}} está en la página de tu condado."
+    },
+    "overview": {
+      "figures": "El condado de un vistazo",
+      "sourcesLink": "Cada cifra cita su fuente en la pestaña Fuentes",
+      "people_one": "{{people}} persona",
+      "people_other": "{{people}} personas",
+      "ofHundred": "{{count}} de 100",
+      "households": "hogares",
+      "tiles": {
+        "population": "Residentes",
+        "registered_voters": "Votantes inscritos",
+        "turnout_registered": "Participación de votantes inscritos",
+        "unincorporated_share": "Viven fuera de toda ciudad",
+        "median_household_income": "Ingreso mediano del hogar",
+        "poverty_rate": "Bajo la línea de pobreza",
+        "median_gross_rent": "Renta mensual mediana",
+        "rent_burden": "Rentan y pagan 30% o más de su ingreso",
+        "language_other_than_english": "Hablan otro idioma en casa",
+        "median_age": "Edad mediana"
+      }
+    },
+    "reps": {
+      "seats_one": "{{count}} escaño",
+      "seats_other": "{{count}} escaños",
+      "seatsByDistrict_one": "{{count}} escaño, uno por distrito",
+      "seatsByDistrict_other": "{{count}} escaños, uno por distrito",
+      "perSeat": "Cada uno responde a {{residents}} residentes",
+      "turnout": "Votó el {{turnout}} de los votantes inscritos, {{vintage}}"
+    },
+    "measures": {
+      "onBallot": "En la boleta",
+      "aroundBoard": "Puedes saltarte a la junta",
+      "signatures": "{{signatures}} firmas ponen una medida en la boleta del condado.",
+      "signaturesOneIn": "{{signatures}} firmas ponen una medida en la boleta del condado, una por cada {{oneIn}} votantes inscritos.",
+      "open": "Texto y análisis",
+      "openNamed": "{{title}}: texto y análisis"
+    },
+    "budget": {
+      "spent": "Lo que gastó el condado, {{vintage}}",
+      "perHundred": "Por cada $100"
+    },
+    "sources": {
+      "data": "Datos",
+      "publisher": "Publicado por",
+      "kind": "Tipo",
+      "lastRead": "Última lectura",
+      "status": "Estado",
+      "read": "Leído",
+      "cantRead": "Aún no se puede leer",
+      "confirmed": "Comprobado el {{date}}",
+      "published": "Cifras publicadas, {{vintage}}",
+      "why": "Lo que lo impide: {{reason}}",
+      "topics": {
+        "population": "Población",
+        "voting": "Votantes y participación",
+        "spending": "Gasto",
+        "housing": "Costo de la vivienda",
+        "income": "Ingreso y pobreza",
+        "people": "Idioma y edad",
+        "other": "Otras cifras"
+      }
     }
   },
   "countiesTitle": "Todos los condados",

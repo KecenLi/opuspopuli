@@ -1,6 +1,7 @@
 /**
- * Which sections a county's page has, and in what order (#1477, plan §2.7,
- * §2.9, §3).
+ * The sections a county's page is built from, and the facts that decide
+ * which it shows (#1477, plan §2.7, §2.9, §3). Which tab holds each is
+ * `county-tabs.ts` (#1635).
  *
  * Pure, so "no source, no display" is a property a test can state: a
  * section is listed only when it has sourced data. A county with nothing
@@ -68,8 +69,11 @@ export interface CountyFacts {
  * rather than "find yours" (§2.9).
  */
 export function actHasContent(facts: CountyFacts): boolean {
-  // The next meeting is in "How far your voice carries" (#1553).
+  // A visitor is always told where to find their own (#1635); the band also
+  // carries the next meeting.
   return (
+    !facts.isHome ||
+    facts.hasNextMeeting ||
     facts.hasNextElection ||
     facts.hasOwnSeat ||
     facts.boardLoaded ||
@@ -84,28 +88,4 @@ export function actHasContent(facts: CountyFacts): boolean {
  */
 export function boardInAct(facts: CountyFacts): boolean {
   return facts.isHome && facts.boardLoaded && !facts.hasOwnSeat;
-}
-
-/**
- * The sections, in reading order (§2.7): the outline, then how far your
- * voice carries, then the board (R8), after your county's Act band.
- */
-export function countySections(facts: CountyFacts): CountySection[] {
-  const voice: CountySection[] =
-    facts.hasVoice || facts.hasNextMeeting ? ["voice"] : [];
-  const shape: CountySection[] = facts.hasShape ? ["shape"] : [];
-  const board: CountySection[] =
-    facts.boardLoaded && !boardInAct(facts) ? ["board"] : [];
-
-  // Below the summary, wherever the county: the decisions, then every
-  // figure behind them.
-  const below: CountySection[] = [
-    "decisions",
-    ...(facts.hasFigures ? (["figures"] as const) : []),
-    ...(facts.hasSources ? (["sources"] as const) : []),
-  ];
-
-  const act: CountySection[] =
-    facts.isHome && actHasContent(facts) ? ["act"] : [];
-  return [...act, ...shape, ...voice, ...board, ...below];
 }
