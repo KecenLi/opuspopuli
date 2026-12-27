@@ -285,6 +285,44 @@ describe('HMACMiddleware', () => {
       },
     );
 
+    it.each([
+      [
+        'no signed headers',
+        { username: 'testclient', algorithm: 'hmac-sha256', signature: 'x' },
+      ],
+      [
+        'headers that are not a string',
+        {
+          username: 'testclient',
+          algorithm: 'hmac-sha256',
+          headers: ['x'],
+          signature: 'x',
+        },
+      ],
+      [
+        'a signature that is not a string',
+        {
+          username: 'testclient',
+          algorithm: 'hmac-sha256',
+          headers: '@request-target',
+          signature: 1,
+        },
+      ],
+    ])('refuses with 401, not a 500, given %s', async (_case, credentials) => {
+      mockRequest.headers = {
+        'x-hmac-auth': `hmac ${JSON.stringify(credentials)}`,
+      };
+
+      await expect(
+        middleware.use(
+          mockRequest as Request,
+          mockResponse as Response,
+          mockNext,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(mockNext).not.toHaveBeenCalled();
+    });
+
     it('refuses with 401, not a 500, when the credentials are not JSON', async () => {
       mockRequest.headers = { 'x-hmac-auth': 'hmac {not-json' };
 

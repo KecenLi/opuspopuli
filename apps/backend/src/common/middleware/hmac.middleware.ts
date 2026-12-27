@@ -19,16 +19,30 @@ interface HmacCredentials {
   signature?: string;
 }
 
-/** The credentials, or null when they aren't a JSON object. */
+const CREDENTIAL_FIELDS = [
+  'username',
+  'algorithm',
+  'headers',
+  'signature',
+] as const;
+
+/**
+ * The credentials, or null unless they are a JSON object whose fields are
+ * all strings: anything else is refused, not left to throw.
+ */
 function parseCredentials(raw: string): HmacCredentials | null {
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed !== null && typeof parsed === 'object'
-      ? (parsed as HmacCredentials)
-      : null;
+    parsed = JSON.parse(raw);
   } catch {
     return null;
   }
+  if (parsed === null || typeof parsed !== 'object') return null;
+  const fields = parsed as Record<string, unknown>;
+  const allStrings = CREDENTIAL_FIELDS.every(
+    (key) => typeof fields[key] === 'string',
+  );
+  return allStrings ? (fields as HmacCredentials) : null;
 }
 
 @Injectable()

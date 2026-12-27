@@ -59,7 +59,8 @@ import {
  * - Password reset (forgot/confirm)
  * - Passkey registration and authentication
  *
- * All operations are @Public() and rate-limited.
+ * All operations are rate-limited, and @Public() except passkey
+ * registration, which adds a passkey to the signed-in account only.
  *
  * @see https://github.com/OpusPopuli/opuspopuli/issues/464
  */
@@ -459,6 +460,13 @@ export class AuthResolver {
     }
     const user = await this.authService.getUserByEmail(session.email);
     if (user?.id !== session.id) {
+      if (user) {
+        // The account and the session disagree on the user's id: a sync
+        // fault, not the caller's doing, so say so where it can be found.
+        this.logger.warn(
+          `Passkey registration: session ${session.id} does not match its account ${user.id}`,
+        );
+      }
       throw new UserInputError('User not found');
     }
     return user;
@@ -485,6 +493,7 @@ export class AuthResolver {
 
       return { options };
     } catch (error) {
+      if (error instanceof ForbiddenException) throw error;
       throw new UserInputError(error.message);
     }
   }
@@ -496,10 +505,12 @@ export class AuthResolver {
     @Args('input') input: VerifyPasskeyRegistrationDto,
     @Context() context: GqlContext,
   ): Promise<boolean> {
+    // Audited under the signed-in account, never the email the request
+    // names: a refused attempt on another account must not pair the two.
     const auditContext = createAuditContext(
       context,
       this.serviceName,
-      input.email,
+      context.req.user?.email,
     );
 
     try {
@@ -558,6 +569,7 @@ export class AuthResolver {
         operationType: 'mutation',
         errorMessage: error.message,
       });
+      if (error instanceof ForbiddenException) throw error;
       throw new UserInputError(error.message);
     }
   }

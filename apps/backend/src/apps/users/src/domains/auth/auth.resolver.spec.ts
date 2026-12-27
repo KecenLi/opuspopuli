@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { Test, TestingModule } from '@nestjs/testing';
 import { Response } from 'express';
@@ -310,7 +311,7 @@ describe('AuthResolver', () => {
           { email: 'victim@example.com' },
           signedInAs('attacker-1', 'attacker@example.com'),
         ),
-      ).rejects.toThrow('your own account');
+      ).rejects.toThrow(ForbiddenException);
       expect(authService.getUserByEmail).not.toHaveBeenCalled();
       expect(passkeyService.generateRegistrationOptions).not.toHaveBeenCalled();
     });
