@@ -8,6 +8,9 @@ import { UsersService } from './users.service';
 import { users, createUserDto, updateUserDto } from '../../../../data.spec';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { ROLES_KEY } from 'src/common/decorators/roles.decorator';
+import { IS_PUBLIC_KEY } from 'src/common/decorators/public.decorator';
+import { Role } from 'src/common/enums/role.enum';
 
 describe('UsersResolver', () => {
   let resolver: UsersResolver;
@@ -183,4 +186,15 @@ describe('UsersResolver', () => {
       expect(usersService.acknowledgeCommitments).not.toHaveBeenCalled();
     });
   });
+
+  // Neither is public: findUser told anyone whose name was on an email, and
+  // createUser was a second, unthrottled sign-up.
+  it.each(['findUser', 'createUser'] as const)(
+    '%s is for admins only',
+    (name) => {
+      const handler = UsersResolver.prototype[name];
+      expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBeUndefined();
+      expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual([Role.Admin]);
+    },
+  );
 });

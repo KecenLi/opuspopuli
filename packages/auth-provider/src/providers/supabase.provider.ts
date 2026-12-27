@@ -13,6 +13,27 @@ import {
   CircuitBreakerHealth,
 } from "@opuspopuli/common";
 
+/** 4xx statuses that mean "try again", not "no": a timeout, a rate limit. */
+const RETRYABLE_CLIENT_STATUSES = new Set([408, 429]);
+
+/**
+ * Whether an error means Supabase Auth itself is failing, and so counts
+ * toward opening the circuit. A refusal of the request — a wrong password, a
+ * duplicate email, a revoked refresh token — is Supabase working: counting
+ * those let five wrong passwords shut sign-in off for every user.
+ */
+export function isAuthServiceFailure(error: Error): boolean {
+  if (error instanceof AuthError && error.code === "REFRESH_TOKEN_INVALID") {
+    return false;
+  }
+  const cause = error instanceof AuthError ? error.cause : error;
+  const status = (cause as { status?: unknown } | undefined)?.status;
+  if (typeof status !== "number") return true;
+  const refused =
+    status >= 400 && status < 500 && !RETRYABLE_CLIENT_STATUSES.has(status);
+  return !refused;
+}
+
 /**
  * Supabase configuration interface
  */
@@ -115,9 +136,10 @@ export class SupabaseAuthProvider implements IAuthProvider {
     });
 
     // Initialize circuit breaker for Supabase calls
-    this.circuitBreaker = createCircuitBreaker(
-      DEFAULT_CIRCUIT_CONFIGS.supabase,
-    );
+    this.circuitBreaker = createCircuitBreaker({
+      ...DEFAULT_CIRCUIT_CONFIGS.supabase,
+      isFailure: isAuthServiceFailure,
+    });
 
     // Log circuit state changes
     this.circuitBreaker.addListener((event) => {

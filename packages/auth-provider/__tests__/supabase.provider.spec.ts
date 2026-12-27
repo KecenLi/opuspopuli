@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ConfigService } from "@nestjs/config";
-import { SupabaseAuthProvider } from "../src/providers/supabase.provider";
+import {
+  SupabaseAuthProvider,
+  isAuthServiceFailure,
+} from "../src/providers/supabase.provider";
 import { AuthError } from "@opuspopuli/common";
 
 // Mock nodemailer - factory must be self-contained due to jest hoisting
@@ -1185,6 +1188,97 @@ describe("SupabaseAuthProvider", () => {
 
       const health = provider.getCircuitBreakerHealth();
       expect(health.failureCount).toBeGreaterThan(0);
+    });
+  });
+
+  describe("circuit breaker: refusals aren't outages", () => {
+    it("stays closed through wrong passwords, so one caller can't shut sign-in off for everyone", async () => {
+      mockAuth.signInWithPassword.mockResolvedValue({
+        data: null,
+        error: { message: "Invalid login credentials", status: 400 },
+      });
+
+      for (let i = 0; i < 8; i++) {
+        await provider
+          .authenticateUser("someone@example.com", `wrong-${i}`)
+          .catch(() => {});
+      }
+
+      const health = provider.getCircuitBreakerHealth();
+      expect(health.state).toBe("closed");
+      expect(health.failureCount).toBe(0);
+
+      // Another user still signs in.
+      mockAuth.signInWithPassword.mockResolvedValue({
+        data: {
+          user: { id: "u-2" },
+          session: {
+            access_token: "a",
+            refresh_token: "r",
+            expires_in: 3600,
+          },
+        },
+        error: null,
+      });
+      await expect(
+        provider.authenticateUser("other@example.com", "right"),
+      ).resolves.toMatchObject({ accessToken: "a" });
+    });
+
+    it("still opens when Supabase itself fails", async () => {
+      mockAuth.signInWithPassword.mockResolvedValue({
+        data: null,
+        error: { message: "Service unavailable", status: 503 },
+      });
+
+      for (let i = 0; i < 5; i++) {
+        await provider
+          .authenticateUser(`test${i}@example.com`, "password")
+          .catch(() => {});
+      }
+
+      expect(provider.getCircuitBreakerHealth().state).toBe("open");
+    });
+  });
+
+  describe("isAuthServiceFailure", () => {
+    it.each([
+      [
+        new AuthError(
+          "x",
+          "AUTH_ERROR",
+          Object.assign(new Error("bad"), { status: 400 }),
+        ),
+        false,
+      ],
+      [
+        new AuthError(
+          "x",
+          "REGISTER_ERROR",
+          Object.assign(new Error("dup"), { status: 422 }),
+        ),
+        false,
+      ],
+      [new AuthError("x", "REFRESH_TOKEN_INVALID"), false],
+      [
+        new AuthError(
+          "x",
+          "AUTH_ERROR",
+          Object.assign(new Error("slow"), { status: 429 }),
+        ),
+        true,
+      ],
+      [
+        new AuthError(
+          "x",
+          "AUTH_ERROR",
+          Object.assign(new Error("down"), { status: 503 }),
+        ),
+        true,
+      ],
+      [new AuthError("x", "AUTH_ERROR", new Error("socket hang up")), true],
+    ])("%p counts as a service failure: %p", (error, expected) => {
+      expect(isAuthServiceFailure(error)).toBe(expected);
     });
   });
 

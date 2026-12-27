@@ -16,6 +16,7 @@ import {
   createRepresentative,
   createProposition,
   graphqlRequest,
+  adminGraphqlRequest,
   assertNoErrors,
   checkServiceHealth,
   checkAllServicesHealth,
@@ -106,7 +107,7 @@ describe('Federation Error Handling Integration Tests', () => {
 
   describe('Error Propagation', () => {
     it('should return meaningful error for non-existent user', async () => {
-      const result = await graphqlRequest(
+      const result = await adminGraphqlRequest(
         buildFindUserQuery('absolutely-does-not-exist@example.com'),
       );
 
@@ -134,7 +135,7 @@ describe('Federation Error Handling Integration Tests', () => {
 
     it('should handle malformed input gracefully', async () => {
       // Test with empty email
-      const result = await graphqlRequest(buildFindUserQuery(''));
+      const result = await adminGraphqlRequest(buildFindUserQuery(''));
 
       // Should either return null or an error, but not crash
       expect(result).toBeDefined();
@@ -198,7 +199,7 @@ describe('Federation Error Handling Integration Tests', () => {
   describe('Error Message Sanitization', () => {
     it('should not expose internal error details in production-like errors', async () => {
       // Attempt to trigger an error with invalid data
-      const result = await graphqlRequest(
+      const result = await adminGraphqlRequest(
         buildFindUserQuery('test@example.com'), // User doesn't exist
       );
 
@@ -293,7 +294,9 @@ describe('Federation Error Handling Integration Tests', () => {
   describe('Data Validation', () => {
     it('should validate email format in user queries', async () => {
       // Query with invalid email format
-      const result = await graphqlRequest(buildFindUserQuery('not-an-email'));
+      const result = await adminGraphqlRequest(
+        buildFindUserQuery('not-an-email'),
+      );
 
       // The query might return an error or null user
       // Either is acceptable - we just want no crash
@@ -301,7 +304,7 @@ describe('Federation Error Handling Integration Tests', () => {
     });
 
     it('should handle special characters in input', async () => {
-      const result = await graphqlRequest(
+      const result = await adminGraphqlRequest(
         buildFindUserQuery("test'email@example.com"),
       );
 
@@ -311,7 +314,7 @@ describe('Federation Error Handling Integration Tests', () => {
     });
 
     it('should handle unicode in input', async () => {
-      const result = await graphqlRequest(
+      const result = await adminGraphqlRequest(
         buildFindUserQuery('тест@example.com'),
       );
 

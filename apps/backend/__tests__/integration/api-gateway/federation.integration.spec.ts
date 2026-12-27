@@ -11,6 +11,7 @@ import {
   createRepresentative,
   createProposition,
   graphqlRequest,
+  adminGraphqlRequest,
   assertNoErrors,
 } from '../utils';
 
@@ -186,7 +187,7 @@ describe('API Gateway Federation Tests', () => {
         lastName: 'Test',
       });
 
-      const result = await graphqlRequest<{
+      const result = await adminGraphqlRequest<{
         findUser: {
           id: string;
           email: string;
@@ -314,7 +315,7 @@ describe('API Gateway Federation Tests', () => {
       });
 
       // Query data from users and region services in one request
-      const result = await graphqlRequest<{
+      const result = await adminGraphqlRequest<{
         findUser: { id: string; email: string };
         representatives: { total: number };
         propositions: { total: number };
@@ -376,7 +377,7 @@ describe('API Gateway Federation Tests', () => {
 
   describe('Error Handling', () => {
     it('should return error for non-existent user query', async () => {
-      const result = await graphqlRequest<{
+      const result = await adminGraphqlRequest<{
         findUser: null;
       }>(`
         query {
@@ -448,7 +449,7 @@ describe('API Gateway Federation Tests', () => {
       await createUser({ email: 'cleanup@example.com' });
       await createRepresentative({ name: 'Cleanup Rep' });
 
-      const result = await graphqlRequest<{
+      const result = await adminGraphqlRequest<{
         findUser: { email: string };
         representatives: { total: number };
       }>(`

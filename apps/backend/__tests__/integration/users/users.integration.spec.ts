@@ -10,7 +10,7 @@ import {
   createUsers,
   findUserById,
   findUserByEmail,
-  graphqlRequest,
+  adminGraphqlRequest,
   assertNoErrors,
 } from '../utils';
 
@@ -123,7 +123,7 @@ describe('Users Integration Tests', () => {
       });
 
       // Query via GraphQL through API Gateway
-      const result = await graphqlRequest<{
+      const result = await adminGraphqlRequest<{
         findUser: {
           id: string;
           email: string;
@@ -141,7 +141,7 @@ describe('Users Integration Tests', () => {
 
     it('should handle non-existent email gracefully', async () => {
       // Note: findUser returns User! (non-nullable), so it throws an error for non-existent users
-      const result = await graphqlRequest<{ findUser: null }>(
+      const result = await adminGraphqlRequest<{ findUser: null }>(
         buildFindUserQuery('nonexistent@example.com'),
       );
 
@@ -161,7 +161,7 @@ describe('Users Integration Tests', () => {
       });
 
       // Verify via GraphQL through API Gateway
-      const findResult = await graphqlRequest<{
+      const findResult = await adminGraphqlRequest<{
         findUser: { id: string; email: string };
       }>(buildFindUserQuery('lifecycle@example.com'));
 

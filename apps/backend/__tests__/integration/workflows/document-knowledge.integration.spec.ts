@@ -11,7 +11,7 @@ import {
   createUser,
   createUserWithProfile,
   createDocument,
-  graphqlRequest,
+  adminGraphqlRequest,
   assertNoErrors,
   getDbService,
   generateEmail,
@@ -59,7 +59,7 @@ describe('Cross-Service Workflow Integration Tests', () => {
       });
 
       // Verify user exists via GraphQL
-      const userResult = await graphqlRequest<{
+      const userResult = await adminGraphqlRequest<{
         findUser: { id: string; email: string; firstName: string };
       }>(buildFindUserQuery(user.email));
 
@@ -83,7 +83,7 @@ describe('Cross-Service Workflow Integration Tests', () => {
       });
 
       // Query the user to trigger audit logging
-      await graphqlRequest(buildFindUserQuery(user.email));
+      await adminGraphqlRequest(buildFindUserQuery(user.email));
 
       // Note: Audit logs may be created asynchronously
       // In a real test, we would wait for the audit log to be written
@@ -208,7 +208,7 @@ describe('Cross-Service Workflow Integration Tests', () => {
       });
 
       // Query user through gateway
-      const result = await graphqlRequest<{
+      const result = await adminGraphqlRequest<{
         findUser: { id: string; email: string };
       }>(buildFindUserQuery(user.email));
 
@@ -217,7 +217,7 @@ describe('Cross-Service Workflow Integration Tests', () => {
     });
 
     it('should handle user not found gracefully', async () => {
-      const result = await graphqlRequest(
+      const result = await adminGraphqlRequest(
         buildFindUserQuery('nonexistent@example.com'),
       );
 

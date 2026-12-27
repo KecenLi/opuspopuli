@@ -3,7 +3,7 @@ import { resolveClientIp } from 'src/common/utils/client-ip';
 import { maskEmail, maskIpAddress } from 'src/common/utils/pii-masker';
 import { Args, Mutation, Resolver, Context, Directive } from '@nestjs/graphql';
 import { ConfigService } from '@nestjs/config';
-import { ForbiddenException, Optional } from '@nestjs/common';
+import { ForbiddenException, Optional, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginUserDto } from './dto/login-user.dto';
@@ -20,7 +20,9 @@ import { UsersService } from '../user/users.service';
 import {
   GqlContext,
   createAuditContext,
+  getUserFromContext,
 } from 'src/common/utils/graphql-context';
+import { AuthGuard } from 'src/common/guards/auth.guard';
 import { setAuthCookies } from 'src/common/utils/cookie.utils';
 import { deviceNameFromUserAgent } from 'src/common/utils/user-agent.utils';
 import { DbService } from '@opuspopuli/relationaldb-provider';
@@ -441,17 +443,39 @@ export class AuthResolver {
   // @see https://github.com/OpusPopuli/opuspopuli/issues/187
   // ============================================
 
-  @Public()
+  /**
+   * The signed-in user's own account, for adding a passkey to. An email in
+   * the request must be theirs; it no longer chooses the account.
+   */
+  private async ownAccount(context: GqlContext, claimedEmail?: string) {
+    const session = getUserFromContext(context);
+    if (
+      claimedEmail &&
+      claimedEmail.trim().toLowerCase() !== session.email.toLowerCase()
+    ) {
+      throw new ForbiddenException(
+        'A passkey can only be added to your own account',
+      );
+    }
+    const user = await this.authService.getUserByEmail(session.email);
+    if (user?.id !== session.id) {
+      throw new UserInputError('User not found');
+    }
+    return user;
+  }
+
+  // A passkey is added to the signed-in account only: registering one for
+  // whoever an email names would let anyone sign in as them. Both callers —
+  // sign-up after the magic link, and settings — are signed in.
+  @UseGuards(AuthGuard)
   @Throttle(authThrottle(AUTH_THROTTLE.passkey))
   @Mutation(() => PasskeyRegistrationOptions)
   async generatePasskeyRegistrationOptions(
     @Args('input') input: GeneratePasskeyRegistrationOptionsDto,
+    @Context() context: GqlContext,
   ): Promise<PasskeyRegistrationOptions> {
     try {
-      const user = await this.authService.getUserByEmail(input.email);
-      if (!user) {
-        throw new UserInputError('User not found');
-      }
+      const user = await this.ownAccount(context, input.email);
 
       const options = await this.passkeyService.generateRegistrationOptions(
         user.id,
@@ -465,7 +489,7 @@ export class AuthResolver {
     }
   }
 
-  @Public()
+  @UseGuards(AuthGuard)
   @Throttle(authThrottle(AUTH_THROTTLE.passkey))
   @Mutation(() => Boolean)
   async verifyPasskeyRegistration(
@@ -479,13 +503,10 @@ export class AuthResolver {
     );
 
     try {
-      const user = await this.authService.getUserByEmail(input.email);
-      if (!user) {
-        throw new UserInputError('User not found');
-      }
+      const user = await this.ownAccount(context, input.email);
 
       const verification = await this.passkeyService.verifyRegistration(
-        input.email,
+        user.email,
         input.response,
       );
 

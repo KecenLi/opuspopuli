@@ -11,6 +11,7 @@ import {
   CircuitBreakerPolicy,
   ConsecutiveBreaker,
   handleAll,
+  handleWhen,
   circuitBreaker,
   BrokenCircuitError,
   TaskCancelledError,
@@ -55,7 +56,10 @@ export class CircuitBreakerManager {
     this.config = config;
 
     // Create the circuit breaker policy
-    this.policy = circuitBreaker(handleAll, {
+    // Only errors the caller counts as the service failing trip the breaker;
+    // any other is rethrown as is, and the count is left alone.
+    const policy = config.isFailure ? handleWhen(config.isFailure) : handleAll;
+    this.policy = circuitBreaker(policy, {
       halfOpenAfter: config.halfOpenAfterMs,
       breaker: new ConsecutiveBreaker(config.failureThreshold),
     });
@@ -80,7 +84,10 @@ export class CircuitBreakerManager {
       this.notifyListeners("success");
     });
 
-    this.policy.onFailure(() => {
+    this.policy.onFailure(({ handled }) => {
+      // An error the breaker doesn't count (see isFailure) isn't a failure
+      // of the service either.
+      if (!handled) return;
       this.lastFailure = new Date();
       this.failureCount++;
       this.notifyListeners("failure");

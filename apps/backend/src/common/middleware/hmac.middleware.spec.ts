@@ -149,7 +149,7 @@ describe('HMACMiddleware', () => {
       expect(mockNext).toHaveBeenCalled();
     });
 
-    it('should validate request with hmac-sha1 algorithm successfully', async () => {
+    it('refuses hmac-sha1, even correctly signed', async () => {
       const headers = '@request-target,content-type';
       const signatureString = `post /graphql\ncontent-type: application/json`;
       const signature = crypto.enc.Base64.stringify(
@@ -168,13 +168,14 @@ describe('HMACMiddleware', () => {
         'content-type': 'application/json',
       };
 
-      await middleware.use(
-        mockRequest as Request,
-        mockResponse as Response,
-        mockNext,
-      );
-
-      expect(mockNext).toHaveBeenCalled();
+      await expect(
+        middleware.use(
+          mockRequest as Request,
+          mockResponse as Response,
+          mockNext,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(mockNext).not.toHaveBeenCalled();
     });
 
     it('should validate request with hmac-sha512 algorithm successfully', async () => {
@@ -242,6 +243,50 @@ describe('HMACMiddleware', () => {
       mockRequest.headers = {
         'x-hmac-auth': `hmac ${credentials}`,
       };
+
+      await expect(
+        middleware.use(
+          mockRequest as Request,
+          mockResponse as Response,
+          mockNext,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    // An unknown client has no key. Signing with an empty one must not
+    // pass: anyone can compute that signature.
+    it.each(['hmac-sha256', 'hmac-sha512'])(
+      'refuses an unknown client signed with an empty key (%s)',
+      async (algorithm) => {
+        const signatureString = `post /graphql`;
+        const hmac =
+          algorithm === 'hmac-sha256' ? crypto.HmacSHA256 : crypto.HmacSHA512;
+        const signature = crypto.enc.Base64.stringify(
+          hmac(signatureString, ''),
+        );
+
+        mockRequest.headers = {
+          'x-hmac-auth': `hmac ${JSON.stringify({
+            username: 'anyone',
+            algorithm,
+            headers: '@request-target',
+            signature,
+          })}`,
+        };
+
+        await expect(
+          middleware.use(
+            mockRequest as Request,
+            mockResponse as Response,
+            mockNext,
+          ),
+        ).rejects.toThrow(UnauthorizedException);
+        expect(mockNext).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses with 401, not a 500, when the credentials are not JSON', async () => {
+      mockRequest.headers = { 'x-hmac-auth': 'hmac {not-json' };
 
       await expect(
         middleware.use(

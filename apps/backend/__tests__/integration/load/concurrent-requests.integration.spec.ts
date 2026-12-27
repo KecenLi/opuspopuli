@@ -14,6 +14,7 @@ import {
   createRepresentative,
   getDbService,
   graphqlRequest,
+  adminGraphqlRequest,
   clearCsrfToken,
   generateEmail,
   generateId,
@@ -108,7 +109,7 @@ describeOrSkip('Concurrent Request Integration Tests', () => {
       await createRepresentative({ name: 'Concurrent Rep' });
 
       // Execute queries to different services sequentially
-      const result1 = await graphqlRequest(buildFindUserQuery(user.email));
+      const result1 = await adminGraphqlRequest(buildFindUserQuery(user.email));
       const result2 = await graphqlRequest(REPRESENTATIVES_QUERY);
 
       // At least one query should succeed - tests cross-service capability
@@ -126,7 +127,7 @@ describeOrSkip('Concurrent Request Integration Tests', () => {
       // Execute same query many times in parallel (reduced count for stability)
       const concurrentCount = 5;
       const requests = Array.from({ length: concurrentCount }, () =>
-        graphqlRequest<{ findUser: { id: string; firstName: string } }>(
+        adminGraphqlRequest<{ findUser: { id: string; firstName: string } }>(
           buildFindUserQuery(user.email),
         ),
       );
