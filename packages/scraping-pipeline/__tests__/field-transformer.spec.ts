@@ -128,20 +128,14 @@ describe("FieldTransformer", () => {
       const result = FieldTransformer.apply("November 3, 2026", {
         type: "date_parse",
       });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2026);
-      expect(date.getMonth()).toBe(10); // November = 10
-      expect(date.getDate()).toBe(3);
+      expect(result).toBe("2026-11-03T00:00:00.000Z");
     });
 
     it("should parse abbreviated month (Feb 17, 2026)", () => {
       const result = FieldTransformer.apply("Feb 17, 2026", {
         type: "date_parse",
       });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2026);
-      expect(date.getMonth()).toBe(1); // February = 1
-      expect(date.getDate()).toBe(17);
+      expect(result).toBe("2026-02-17T00:00:00.000Z");
     });
 
     it.each([
@@ -156,9 +150,7 @@ describe("FieldTransformer", () => {
         const date = new Date(
           FieldTransformer.apply(input, { type: "date_parse" }),
         );
-        expect(date.getFullYear()).toBe(year);
-        expect(date.getMonth()).toBe(month);
-        expect(date.getDate()).toBe(day);
+        expect(date.getTime()).toBe(Date.UTC(year, month, day));
       },
     );
 
@@ -170,28 +162,62 @@ describe("FieldTransformer", () => {
 
     it("should parse US format MM/DD/YY", () => {
       const result = FieldTransformer.apply("02/17/26", { type: "date_parse" });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2026);
-      expect(date.getMonth()).toBe(1);
-      expect(date.getDate()).toBe(17);
+      expect(result).toBe("2026-02-17T00:00:00.000Z");
     });
 
     it("should parse US format MM/DD/YYYY", () => {
       const result = FieldTransformer.apply("12/25/2025", {
         type: "date_parse",
       });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2025);
-      expect(date.getMonth()).toBe(11); // December = 11
-      expect(date.getDate()).toBe(25);
+      expect(result).toBe("2025-12-25T00:00:00.000Z");
     });
 
     it("should parse ISO format YYYY-MM-DD", () => {
       const result = FieldTransformer.apply("2026-03-15", {
         type: "date_parse",
       });
-      const date = new Date(result);
-      expect(date.getFullYear()).toBe(2026);
+      expect(result).toBe("2026-03-15T00:00:00.000Z");
+    });
+
+    it.each([
+      ["iso", "2026-01-15 (rescheduled)", "2026-01-15"],
+      ["iso", "0099-02-28", "0099-02-28"],
+      ["us", "Filed 2/29/24", "2024-02-29"],
+      ["long", "February 29th, 2000", "2000-02-29"],
+    ])("extracts the %s calendar date from %s", (format, input, day) => {
+      expect(
+        FieldTransformer.apply(input, {
+          type: "date_parse",
+          params: { format },
+        }),
+      ).toBe(day + "T00:00:00.000Z");
+    });
+
+    it.each([
+      ["us", "2026-01-15"],
+      ["iso", "January 15, 2026"],
+      ["long", "01/15/2026"],
+    ])("honours format %s when given %s", (format, input) => {
+      expect(
+        FieldTransformer.apply(input, {
+          type: "date_parse",
+          params: { format },
+        }),
+      ).toBe(input);
+    });
+
+    it.each([
+      "02/31/2026",
+      "2026-02-29",
+      "2024-13-01",
+      "2026-01-00",
+      "2026-01-155",
+      "02/17/123",
+      "February 29, 1900",
+      "April 31st, 2026",
+      "  date pending  ",
+    ])("preserves an invalid date unchanged (%s)", (input) => {
+      expect(FieldTransformer.apply(input, { type: "date_parse" })).toBe(input);
     });
 
     it("should return original string for unparseable dates", () => {

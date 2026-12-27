@@ -110,16 +110,11 @@ describe("resolveCompositeTemplate (#1164)", () => {
   });
 
   describe(":date formatter is host-timezone independent", () => {
-    // date_parse builds LOCAL midnight and serialises to UTC, so on a host at
-    // a positive offset the UTC string is the PREVIOUS day. Naively slicing it
-    // keyed Measure E to 2026-11-03 in Los Angeles but 2026-11-02 in Berlin —
-    // the same measure landing as two rows after a host move. The invariant
-    // that matters is the round trip, and it holds on whatever host runs this.
     it("round-trips date_parse output back to the source calendar day", () => {
       const iso = FieldTransformer.apply("November 3, 2026, General Election", {
         type: "date_parse",
       });
-      expect(String(iso)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(iso).toBe("2026-11-03T00:00:00.000Z");
 
       const { value } = resolveCompositeTemplate("{d:date}", { d: iso });
       expect(value).toBe("2026-11-03");

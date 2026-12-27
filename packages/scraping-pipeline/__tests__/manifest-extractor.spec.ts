@@ -1023,6 +1023,49 @@ describe("selector failure diagnostics (#966 W1)", () => {
     expect(result.warnings.some((w) => w.includes('"party"'))).toBe(true);
   });
 
+  it("counts date_parse misses separately and continues extracting later rows", () => {
+    const manifest = createTestManifest({
+      extractionRules: {
+        containerSelector: "main",
+        itemSelector: "article",
+        fieldMappings: [
+          {
+            fieldName: "meetingDate",
+            selector: "time",
+            extractionMethod: "text",
+            transform: { type: "date_parse" },
+            required: false,
+          },
+        ],
+      },
+    });
+    const result = extractor.extract(
+      `<main>
+        <article><time>2026-01-15 rescheduled</time></article>
+        <article><time>02/31/2026</time></article>
+        <article><time>Pending</time></article>
+        <article><time>2026-01-15T00:00:00.000Z</time></article>
+      </main>`,
+      manifest,
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.items).toEqual([
+      { meetingDate: "2026-01-15T00:00:00.000Z" },
+      { meetingDate: "02/31/2026" },
+      { meetingDate: "Pending" },
+      { meetingDate: "2026-01-15T00:00:00.000Z" },
+    ]);
+    expect(result.selectorFailures).toEqual([
+      expect.objectContaining({
+        kind: "date_parse_miss",
+        field: "meetingDate",
+        missRatio: 0.5,
+      }),
+    ]);
+    expect(result.warnings).toEqual([expect.stringContaining("2/4")]);
+  });
+
   it("counts a selector miss even when a defaultValue masks it", () => {
     const manifest = createTestManifest({
       extractionRules: {

@@ -36,6 +36,18 @@ export class FieldTransformer {
     transform: FieldTransform,
     baseUrl?: string,
   ): string {
+    return FieldTransformer.tryApply(value, transform, baseUrl) ?? value;
+  }
+
+  /**
+   * Report a date_parse miss as undefined so callers can count it, even
+   * when a successful transform would also leave the input unchanged.
+   */
+  static tryApply(
+    value: string,
+    transform: FieldTransform,
+    baseUrl?: string,
+  ): string | undefined {
     switch (transform.type) {
       case "trim":
         return value.trim();
@@ -164,50 +176,61 @@ export class FieldTransformer {
   }
 
   /**
-   * Parse a date string and return an ISO date string.
-   * Supports common date formats found on government websites.
-   *
-   * Params:
-   * - format: hint about expected format ("us", "iso", "long")
+   * Extract the calendar date from a cell or heading. A format limits
+   * matching to that syntax. Without one, try all three supported forms.
    */
   private static parseDate(
     value: string,
     params?: Record<string, string>,
-  ): string {
-    const trimmed = value.trim();
-
-    // Try long format: "January 1, 2026" or "Feb 17, 2026"
-    const longMatch = FieldTransformer.matchLongDate(trimmed);
-    if (longMatch) {
-      return longMatch;
+  ): string | undefined {
+    const format = params?.format;
+    if (!format || format === "long") {
+      const longDate = FieldTransformer.matchLongDate(value);
+      if (longDate) return longDate;
     }
 
-    // Try US format: MM/DD/YY or MM/DD/YYYY
-    const usMatch = trimmed.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-    if (usMatch) {
-      const month = Number(usMatch[1]) - 1;
-      const day = Number(usMatch[2]);
-      let year = Number(usMatch[3]);
-      if (year < 100) {
-        year += 2000;
+    if (!format || format === "us") {
+      const us = /\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/.exec(value);
+      if (us) {
+        const year = us[3].length === 2 ? 2000 + Number(us[3]) : Number(us[3]);
+        return FieldTransformer.calendarDate(
+          year,
+          Number(us[1]) - 1,
+          Number(us[2]),
+        );
       }
-      return new Date(year, month, day).toISOString();
     }
 
-    // Try ISO format: YYYY-MM-DD
-    const isoMatch = trimmed.match(/(\d{4})-(\d{2})-(\d{2})/);
-    if (isoMatch) {
-      return new Date(trimmed).toISOString();
+    if (!format || format === "iso") {
+      const iso = /\b(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(value);
+      if (iso) {
+        return FieldTransformer.calendarDate(
+          Number(iso[1]),
+          Number(iso[2]) - 1,
+          Number(iso[3]),
+        );
+      }
     }
+    return undefined;
+  }
 
-    // Fallback: try native Date parsing
-    const parsed = new Date(trimmed);
-    if (!Number.isNaN(parsed.getTime())) {
-      return parsed.toISOString();
+  private static calendarDate(
+    year: number,
+    month: number,
+    day: number,
+  ): string | undefined {
+    // Start at UTC midnight. Unlike Date.UTC, setUTCFullYear preserves
+    // four-digit years below 0100 instead of treating them as 19xx.
+    const date = new Date(0);
+    date.setUTCFullYear(year, month, day);
+    if (
+      date.getUTCFullYear() !== year ||
+      date.getUTCMonth() !== month ||
+      date.getUTCDate() !== day
+    ) {
+      return undefined;
     }
-
-    // Return as-is if unparseable
-    return trimmed;
+    return date.toISOString();
   }
 
   /**
@@ -231,7 +254,11 @@ export class FieldTransformer {
     if (month < 0) {
       return undefined;
     }
-    return new Date(Number(match[3]), month, Number(match[2])).toISOString();
+    return FieldTransformer.calendarDate(
+      Number(match[3]),
+      month,
+      Number(match[2]),
+    );
   }
 
   /**

@@ -39,6 +39,11 @@ function fieldScope(
   return mapping.scope === "container" ? container : element;
 }
 
+interface FieldMissCounts {
+  selector: number;
+  dateParse: number;
+}
+
 @Injectable()
 export class ManifestExtractorService {
   private readonly logger = new Logger(ManifestExtractorService.name);
@@ -147,10 +152,10 @@ export class ManifestExtractorService {
       };
     }
 
-    // Extract each item, counting per-field selector misses across all
+    // Extract each item, counting selector and transform misses across all
     // attempted items (dropped items included — their misses are the signal).
     const items: Record<string, unknown>[] = [];
-    const fieldMissCounts = new Map<string, number>();
+    const fieldMissCounts = new Map<string, FieldMissCounts>();
     itemElements.each((_i, el) => {
       const result = this.extractItem(
         $,
@@ -195,7 +200,7 @@ export class ManifestExtractorService {
   }
 
   /**
-   * Turn per-field selector-miss counts into structured failures.
+   * Turn per-field miss counts into structured failures.
    *
    * A field whose selector missed in ≥50% of attempted items has almost
    * certainly drifted — that includes non-required fields, which produced no
@@ -203,7 +208,7 @@ export class ManifestExtractorService {
    */
   private collectFieldMissFailures(
     mappings: FieldMapping[],
-    missCounts: Map<string, number>,
+    missCounts: Map<string, FieldMissCounts>,
     attemptedItems: number,
     warnings: string[],
   ): SelectorFailure[] {
@@ -213,7 +218,22 @@ export class ManifestExtractorService {
     }
 
     for (const mapping of mappings) {
-      const misses = missCounts.get(mapping.fieldName) ?? 0;
+      const counts = missCounts.get(mapping.fieldName);
+      if (!counts) continue;
+
+      // Even one bad date matters because the unparsed text is retained.
+      if (counts.dateParse > 0) {
+        const message = `Field "${mapping.fieldName}" date_parse failed in ${counts.dateParse}/${attemptedItems} items`;
+        failures.push({
+          kind: "date_parse_miss",
+          field: mapping.fieldName,
+          missRatio: counts.dateParse / attemptedItems,
+          message,
+        });
+        warnings.push(message);
+      }
+
+      const misses = counts.selector;
       const missRatio = misses / attemptedItems;
       if (missRatio < 0.5) {
         continue;
@@ -258,7 +278,7 @@ export class ManifestExtractorService {
     element: Cheerio<Element>,
     container: Cheerio<Element>,
     mappings: FieldMapping[],
-    fieldMissCounts: Map<string, number>,
+    fieldMissCounts: Map<string, FieldMissCounts>,
     baseUrl?: string,
   ): { data: Record<string, unknown>; warnings: string[] } | null {
     const data: Record<string, unknown> = {};
@@ -272,7 +292,7 @@ export class ManifestExtractorService {
       }
 
       const scope = fieldScope(element, container, mapping);
-      const { value, selectorMiss } = this.resolveFieldValue(
+      const { value, selectorMiss, dateParseMiss } = this.resolveFieldValue(
         $,
         scope,
         mapping,
@@ -280,13 +300,16 @@ export class ManifestExtractorService {
         data,
       );
 
-      // Selector-level miss, counted before defaults/transforms so a
-      // defaultValue can't mask a drifted selector (#966 W1).
-      if (selectorMiss) {
-        fieldMissCounts.set(
-          mapping.fieldName,
-          (fieldMissCounts.get(mapping.fieldName) ?? 0) + 1,
-        );
+      // Track selector misses separately so a default or a failed transform
+      // cannot mask a drifted selector (#966 W1).
+      if (selectorMiss || dateParseMiss) {
+        const counts = fieldMissCounts.get(mapping.fieldName) ?? {
+          selector: 0,
+          dateParse: 0,
+        };
+        if (selectorMiss) counts.selector++;
+        if (dateParseMiss) counts.dateParse++;
+        fieldMissCounts.set(mapping.fieldName, counts);
       }
 
       const isEmpty =
@@ -325,7 +348,7 @@ export class ManifestExtractorService {
     mapping: FieldMapping,
     baseUrl?: string,
     itemData?: Record<string, unknown>,
-  ): { value: unknown; selectorMiss: boolean } {
+  ): { value: unknown; selectorMiss: boolean; dateParseMiss?: boolean } {
     // "constant" has no selector to break
     if (mapping.extractionMethod === "constant") {
       return {
@@ -354,19 +377,23 @@ export class ManifestExtractorService {
         : this.extractRawValue($, element, mapping);
 
     let value: unknown = rawValue;
+    let dateParseMiss = false;
     if (value && mapping.transform) {
-      value = FieldTransformer.apply(
+      const transformed = FieldTransformer.tryApply(
         value as string,
         mapping.transform,
         baseUrl,
       );
+      dateParseMiss =
+        mapping.transform.type === "date_parse" && transformed === undefined;
+      value = transformed ?? rawValue;
     }
 
     if (!value && mapping.defaultValue !== undefined) {
       value = mapping.defaultValue;
     }
 
-    return { value, selectorMiss };
+    return { value, selectorMiss, dateParseMiss };
   }
 
   /** DOM-backed extraction plus its selector-miss verdict. */

@@ -1696,7 +1696,7 @@ export interface ExtractionResult<T> {
 }
 
 /**
- * Structured diagnostic for a selector or schema failure during extraction.
+ * Structured diagnostic for a selector, transform or schema failure during extraction.
  *
  * This is the "which selector failed" record (#966 W1): unlike the flat
  * `warnings`/`errors` strings, it survives with enough structure for the
@@ -1709,6 +1709,7 @@ export interface SelectorFailure {
     | "container_miss"
     | "item_miss"
     | "field_miss"
+    | "date_parse_miss"
     | "detail_field_error"
     | "schema_reject";
   /** The selector that failed to match, when one is implicated */
@@ -1719,7 +1720,7 @@ export interface SelectorFailure {
   field?: string;
   /** Whether the field was marked required (field_miss only) */
   required?: boolean;
-  /** Fraction of extracted items affected (field_miss / schema_reject) */
+  /** Fraction of items affected (field_miss / date_parse_miss / schema_reject) */
   missRatio?: number;
   /** Deduplicated Zod issue summaries (schema_reject only) */
   schemaIssues?: string[];

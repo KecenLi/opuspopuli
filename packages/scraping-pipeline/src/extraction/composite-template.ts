@@ -71,23 +71,16 @@ function pad2(n: number): string {
 /**
  * Reduce a date to its calendar day.
  *
- * `date_parse` builds `new Date(year, month, day)` — LOCAL midnight — and
- * serialises with `toISOString()`, so on a host at a positive UTC offset the
- * UTC string is the previous day and a naive `slice(0, 10)` shifts the key by
- * one day ("2026-11-03" → "2026-11-02" in Berlin). Read a full timestamp back
- * through local components so it round-trips whatever `date_parse` produced;
- * a bare `YYYY-MM-DD` has no offset to undo and is taken as-is.
+ * `date_parse` returns UTC midnight. Older results used local midnight,
+ * which could fall on the previous UTC day on a host east of UTC.
  */
 function toCalendarDay(value: string): string {
-  // Already a bare calendar day, or an instant that is exactly UTC midnight
-  // (what date_parse yields on a UTC host, and what a UTC-anchored source
-  // gives directly): the leading 10 characters are the answer.
+  // Bare calendar days and UTC midnight already name the correct day.
   if (!/^\d{4}-\d{2}-\d{2}T/.test(value)) return value.slice(0, 10);
   if (value.startsWith(value.slice(0, 10) + "T00:00:00.000Z")) {
     return value.slice(0, 10);
   }
-  // Otherwise the offset came from date_parse's local-midnight construction;
-  // read it back through local components to undo exactly that.
+  // Preserve the local-calendar interpretation of legacy timestamps.
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value.slice(0, 10);
   return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}`;
