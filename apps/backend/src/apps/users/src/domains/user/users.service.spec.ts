@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { createMock } from '@golevelup/ts-jest';
 import { DbService, Prisma } from '@opuspopuli/relationaldb-provider';
@@ -85,6 +86,20 @@ describe('UsersService', () => {
       expect((error as Error).message).toContain('Unique constraint violation');
       expect(authService.registerUser).toHaveBeenCalledTimes(0);
     }
+  });
+
+  it('never logs the password, or the rest of what was sent, when creating fails', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    dbService.user.create.mockRejectedValue(new Error('Unknown error'));
+
+    await usersService
+      .create({ ...createUserDto, password: 'S3cret-Pa55!' })
+      .catch(() => undefined);
+
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain('S3cret-Pa55!');
+    expect(logged).not.toContain(createUserDto.email);
+    warn.mockRestore();
   });
 
   it('should fail to create a user with unknown DB error', async () => {

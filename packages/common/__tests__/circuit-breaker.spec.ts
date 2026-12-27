@@ -341,3 +341,34 @@ describe("CircuitState enum", () => {
     expect(CircuitState.HALF_OPEN).toBe("half_open");
   });
 });
+
+describe("CircuitBreakerManager isFailure", () => {
+  const refused = Object.assign(new Error("no"), { refused: true });
+  const config = {
+    failureThreshold: 2,
+    halfOpenAfterMs: 60_000,
+    serviceName: "Test",
+    isFailure: (error: Error) => !(error as { refused?: boolean }).refused,
+  };
+
+  it("rethrows an error it doesn't count, without opening or counting", async () => {
+    const breaker = new CircuitBreakerManager(config);
+    for (let i = 0; i < 5; i++) {
+      await expect(breaker.execute(() => Promise.reject(refused))).rejects.toBe(
+        refused,
+      );
+    }
+    expect(breaker.getState()).toBe(CircuitState.CLOSED);
+    expect(breaker.getHealth().failureCount).toBe(0);
+  });
+
+  it("opens on the errors it counts", async () => {
+    const breaker = new CircuitBreakerManager(config);
+    for (let i = 0; i < 2; i++) {
+      await breaker
+        .execute(() => Promise.reject(new Error("down")))
+        .catch(() => undefined);
+    }
+    expect(breaker.getState()).toBe(CircuitState.OPEN);
+  });
+});

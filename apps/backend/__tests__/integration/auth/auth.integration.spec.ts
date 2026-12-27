@@ -12,6 +12,7 @@ import {
   disconnectDatabase,
   createUser,
   graphqlRequest,
+  adminGraphqlRequest,
   SUPABASE_URL,
   getMagicLinkFromInbucket,
   clearInbucketMailbox,
@@ -170,7 +171,7 @@ describe('Auth Integration Tests', () => {
       await createUser({ email, authStrategy: 'magic_link' });
 
       // Query the user via GraphQL through API Gateway
-      const result = await graphqlRequest<{
+      const result = await adminGraphqlRequest<{
         findUser: { id: string; email: string };
       }>(buildFindUserQuery(email));
 

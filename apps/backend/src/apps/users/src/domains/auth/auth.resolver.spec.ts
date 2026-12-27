@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { Test, TestingModule } from '@nestjs/testing';
 import { Response } from 'express';
@@ -44,6 +45,19 @@ const createMockContext = (): GqlContext => ({
     clearCookie: jest.fn(),
   } as unknown as Response,
 });
+
+// A signed-in caller: the gateway-authenticated user on the request.
+const signedInAs = (id: string, email: string): GqlContext => {
+  const context = createMockContext();
+  context.req.user = {
+    id,
+    email,
+    roles: ['User'],
+    department: '',
+    clearance: '',
+  };
+  return context;
+};
 
 // Mock AccountLockoutService that returns sensible defaults
 const createMockLockoutService = () => ({
@@ -244,9 +258,10 @@ describe('AuthResolver', () => {
         .fn()
         .mockResolvedValue(mockOptions);
 
-      const result = await resolver.generatePasskeyRegistrationOptions({
-        email: 'test@example.com',
-      });
+      const result = await resolver.generatePasskeyRegistrationOptions(
+        { email: 'test@example.com' },
+        signedInAs('user-1', 'test@example.com'),
+      );
 
       expect(result).toEqual({ options: mockOptions });
       expect(authService.getUserByEmail).toHaveBeenCalledWith(
@@ -258,9 +273,10 @@ describe('AuthResolver', () => {
       authService.getUserByEmail = jest.fn().mockResolvedValue(null);
 
       await expect(
-        resolver.generatePasskeyRegistrationOptions({
-          email: 'unknown@example.com',
-        }),
+        resolver.generatePasskeyRegistrationOptions(
+          { email: 'unknown@example.com' },
+          signedInAs('user-9', 'unknown@example.com'),
+        ),
       ).rejects.toThrow('User not found');
     });
 
@@ -270,10 +286,34 @@ describe('AuthResolver', () => {
         .mockRejectedValue(new Error('Service error'));
 
       await expect(
-        resolver.generatePasskeyRegistrationOptions({
-          email: 'test@example.com',
-        }),
+        resolver.generatePasskeyRegistrationOptions(
+          { email: 'test@example.com' },
+          signedInAs('user-1', 'test@example.com'),
+        ),
       ).rejects.toThrow('Service error');
+    });
+
+    it('refuses a caller who is not signed in', async () => {
+      await expect(
+        resolver.generatePasskeyRegistrationOptions(
+          { email: 'victim@example.com' },
+          createMockContext(),
+        ),
+      ).rejects.toThrow('User not authenticated');
+      expect(passkeyService.generateRegistrationOptions).not.toHaveBeenCalled();
+    });
+
+    it("refuses to start a passkey for someone else's account", async () => {
+      authService.getUserByEmail = jest.fn();
+
+      await expect(
+        resolver.generatePasskeyRegistrationOptions(
+          { email: 'victim@example.com' },
+          signedInAs('attacker-1', 'attacker@example.com'),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(authService.getUserByEmail).not.toHaveBeenCalled();
+      expect(passkeyService.generateRegistrationOptions).not.toHaveBeenCalled();
     });
   });
 
@@ -313,14 +353,13 @@ describe('AuthResolver', () => {
       passkeyService.saveCredential = jest.fn().mockResolvedValue(undefined);
       usersService.updateAuthStrategy = jest.fn().mockResolvedValue(true);
 
-      const mockContext = createMockContext();
       const result = await resolver.verifyPasskeyRegistration(
         {
           email: 'test@example.com',
           response: {} as unknown as RegistrationResponseJSON,
           friendlyName: 'My Device',
         },
-        mockContext,
+        signedInAs('user-1', 'test@example.com'),
       );
 
       expect(result).toBe(true);
@@ -339,13 +378,12 @@ describe('AuthResolver', () => {
         .fn()
         .mockResolvedValue({ verified: false });
 
-      const mockContext = createMockContext();
       const result = await resolver.verifyPasskeyRegistration(
         {
           email: 'test@example.com',
           response: {} as unknown as RegistrationResponseJSON,
         },
-        mockContext,
+        signedInAs('user-1', 'test@example.com'),
       );
 
       expect(result).toBe(false);
@@ -354,16 +392,46 @@ describe('AuthResolver', () => {
     it('should throw error when user not found', async () => {
       authService.getUserByEmail = jest.fn().mockResolvedValue(null);
 
-      const mockContext = createMockContext();
       await expect(
         resolver.verifyPasskeyRegistration(
           {
             email: 'unknown@example.com',
             response: {} as unknown as RegistrationResponseJSON,
           },
-          mockContext,
+          signedInAs('user-9', 'unknown@example.com'),
         ),
       ).rejects.toThrow('User not found');
+    });
+
+    it('refuses to save a passkey for a caller who is not signed in', async () => {
+      passkeyService.saveCredential = jest.fn();
+
+      await expect(
+        resolver.verifyPasskeyRegistration(
+          {
+            email: 'victim@example.com',
+            response: {} as unknown as RegistrationResponseJSON,
+          },
+          createMockContext(),
+        ),
+      ).rejects.toThrow();
+      expect(passkeyService.saveCredential).not.toHaveBeenCalled();
+    });
+
+    it("refuses to save a passkey to someone else's account", async () => {
+      authService.getUserByEmail = jest.fn();
+      passkeyService.saveCredential = jest.fn();
+
+      await expect(
+        resolver.verifyPasskeyRegistration(
+          {
+            email: 'victim@example.com',
+            response: {} as unknown as RegistrationResponseJSON,
+          },
+          signedInAs('attacker-1', 'attacker@example.com'),
+        ),
+      ).rejects.toThrow();
+      expect(passkeyService.saveCredential).not.toHaveBeenCalled();
     });
   });
 

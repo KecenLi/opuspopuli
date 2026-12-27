@@ -15,6 +15,7 @@ import {
   createUserSession,
   getDbService,
   graphqlRequest,
+  adminGraphqlRequest,
   assertNoErrors,
   generateEmail,
 } from '../utils';
@@ -69,7 +70,7 @@ describe('Authentication Flow Integration Tests', () => {
       });
 
       // Query user without auth token
-      const result = await graphqlRequest<{
+      const result = await adminGraphqlRequest<{
         findUser: { id: string; email: string };
       }>(buildFindUserQuery(user.email));
 
@@ -282,7 +283,7 @@ describe('Authentication Flow Integration Tests', () => {
       });
 
       // Query user data (public endpoint)
-      const result = await graphqlRequest<{
+      const result = await adminGraphqlRequest<{
         findUser: { id: string; firstName: string };
       }>(buildFindUserQuery(user.email));
 

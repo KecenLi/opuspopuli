@@ -26,6 +26,13 @@ export interface CircuitBreakerConfig {
   halfOpenAfterMs: number;
   /** Service name for logging */
   serviceName: string;
+  /**
+   * Which errors count toward opening the circuit. Defaults to every error.
+   * A caller whose service answers "no" to bad input (a wrong password, a
+   * revoked token) passes a predicate, so those answers can't open the
+   * circuit for everyone else: the breaker is for an unavailable service.
+   */
+  isFailure?: (error: Error) => boolean;
 }
 
 /**

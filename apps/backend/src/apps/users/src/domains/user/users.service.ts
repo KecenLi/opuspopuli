@@ -52,15 +52,13 @@ export class UsersService {
         /** We hit a Database Error, just report back */
         const dbError = evaluateDbError(error);
 
-        this.logger.warn(
-          `database error creating (${JSON.stringify(createUserDto)}): ${dbError.message}`,
-        );
+        this.logger.warn(`database error creating a user: ${dbError.message}`);
 
         throw dbError;
       } else {
         /** We hit an authService Error, clean up the user db entry */
         this.logger.warn(
-          `authService error registering (${JSON.stringify(createUserDto)}): ${error instanceof Error ? error.message : String(error)}`,
+          `authService error registering user ${dbUser.id}: ${error instanceof Error ? error.message : String(error)}`,
         );
 
         try {
@@ -175,7 +173,7 @@ export class UsersService {
       const dbError = evaluateDbError(error);
 
       this.logger.warn(
-        `database error updating (${JSON.stringify(user)}): ${dbError.message}`,
+        `database error updating user ${id}: ${dbError.message}`,
       );
 
       throw dbError;
@@ -230,10 +228,7 @@ export class UsersService {
         data: softDeleteData(),
       });
     } catch (error) {
-      this.logger.warn(
-        `database error deleting (${JSON.stringify(user)}): `,
-        error,
-      );
+      this.logger.warn(`database error deleting user ${user.id}: `, error);
 
       throw error;
     }

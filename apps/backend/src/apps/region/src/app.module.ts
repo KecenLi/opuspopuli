@@ -25,6 +25,7 @@ import { regionConfig } from '@opuspopuli/config-provider';
 import { regionValidationSchema } from 'src/config/env.validation';
 
 import { LoggerMiddleware } from 'src/common/middleware/logger.middleware';
+import { HMACMiddleware } from 'src/common/middleware/hmac.middleware';
 import {
   THROTTLER_CONFIG,
   throttlerModuleOptions,
@@ -103,7 +104,17 @@ import { SecretsModule } from '@opuspopuli/secrets-provider';
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
-      .apply(LoggerMiddleware)
+      // SECURITY: only requests the gateway signed are accepted, as in every
+      // other subgraph. Without it, AuthGuard's trust of the forwarded `user`
+      // header rested on the mere presence of an X-HMAC-Auth header.
+      .apply(HMACMiddleware, LoggerMiddleware)
+      .exclude(
+        // Health and metrics are probed without a signature.
+        { path: 'health', method: RequestMethod.GET },
+        { path: 'health/live', method: RequestMethod.GET },
+        { path: 'health/ready', method: RequestMethod.GET },
+        { path: 'metrics', method: RequestMethod.GET },
+      )
       .forRoutes({ path: '*', method: RequestMethod.ALL });
   }
 }
