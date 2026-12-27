@@ -309,6 +309,11 @@ function answer({
   );
 }
 
+const tabNames = () =>
+  within(screen.getByRole("navigation", { name: "County sections" }))
+    .getAllByRole("link")
+    .map((a) => a.textContent);
+
 const sections = () =>
   Array.from(
     screen.getByTestId("county-sections").querySelectorAll("[data-section]"),
@@ -328,7 +333,7 @@ beforeEach(() => {
 describe("CountyView: the law and what qualifying means (#1113)", () => {
   it("cites the statute the region names, linked to its text", () => {
     answer();
-    render(<CountyView fips="06003" />);
+    render(<CountyView fips="06003" tab="measures" />);
 
     const law = screen.getByRole("link", {
       name: "Example Elections Code §100",
@@ -346,7 +351,7 @@ describe("CountyView: the law and what qualifying means (#1113)", () => {
 
   it("cites no law the record doesn't have, and still says qualifying isn't passing", () => {
     answer({ alpine: { ...ALPINE, legalBasis: null } });
-    render(<CountyView fips="06003" />);
+    render(<CountyView fips="06003" tab="measures" />);
 
     expect(screen.queryByText(/Set by/)).not.toBeInTheDocument();
     expect(screen.getByText(/is not passing one/)).toBeInTheDocument();
@@ -359,7 +364,7 @@ describe("CountyView: the law and what qualifying means (#1113)", () => {
         legalBasis: { citation: "Code §1", url: "javascript:alert(1)" },
       },
     });
-    render(<CountyView fips="06003" />);
+    render(<CountyView fips="06003" tab="measures" />);
 
     expect(screen.queryByText(/Set by/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Code §1" })).toBeNull();
@@ -369,48 +374,70 @@ describe("CountyView: the law and what qualifying means (#1113)", () => {
 describe("CountyView (#1477)", () => {
   it("renders a county with only its threshold as its ballot decision alone (plan §3, #1553)", () => {
     answer();
-    render(<CountyView fips="06003" />);
+    render(<CountyView fips="06003" tab="measures" />);
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Alpine County" }),
     ).toBeInTheDocument();
-    expect(sections()).toEqual(["decisions"]);
+    expect(tabNames()).toEqual(["Overview", "Measures"]);
+    expect(sections()).toEqual(["ballot"]);
     // No board, so no residents-per-seat figure, and no empty headings.
     expect(screen.queryByText(/Residents per seat/)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("region", { name: /The board/ }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("region", { name: "What you can do" }),
-    ).not.toBeInTheDocument();
+    // What you can do, on every county: here, how to find your own.
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
-    ).toEqual(["What goes on the ballot"]);
-    expect(screen.getByText("62")).toBeInTheDocument();
+    ).toEqual(["What you can do", "You can go around the board"]);
+    expect(
+      screen.getByRole("link", {
+        name: "Tell us where you live to see who represents you.",
+      }),
+    ).toHaveAttribute("href", "/region/where");
+    expect(screen.getByText(/^62 signatures/)).toBeInTheDocument();
   });
 
-  it("reads another county's outline, its voice and next meeting, then its board, with no Act band (R8, Q10)", () => {
+  it("reads another county's outline beside its next meeting and voice, then its board on its own tab (R8, Q10)", () => {
     mockShapes = { fips: "06097" } as CountyShapes;
     answer({ board: BOARD, meetings: [MEETING] });
-    render(<CountyView fips="06097" />);
+    const { unmount } = render(<CountyView fips="06097" />);
 
-    expect(sections()).toEqual(["shape", "voice", "board", "decisions"]);
+    expect(sections()).toEqual(["shape", "voice"]);
+    expect(
+      screen.getByRole("region", { name: "Next board meeting" }),
+    ).toHaveTextContent("Regular Meeting");
     const voice = screen.getByRole("region", {
       name: "How far your voice carries",
     });
-    // Another county's meeting, so not "your" chance (Q10).
-    expect(within(voice).getByText("Next board meeting")).toBeInTheDocument();
+    // 485,375 people over 5 seats.
+    expect(within(voice).getByText("1 in 97,075")).toBeInTheDocument();
+    // The fewer people an official represents, the longer the bar: the
+    // board's is full and every other is shorter.
+    const widths = Array.from(
+      voice.querySelectorAll<HTMLElement>("dd[aria-hidden] > span"),
+    ).map((bar) => Number.parseFloat(bar.style.width));
+    expect(widths[0]).toBe(100);
+    expect(widths.slice(1).every((w) => w < 100)).toBe(true);
+    // Another county: no seat of yours, and no legislators (Q10), but its
+    // next meeting and its agenda.
+    const act = screen.getByRole("region", { name: "What you can do" });
+    expect(within(act).getByRole("link", { name: "Agenda" })).toHaveAttribute(
+      "href",
+      "https://county.example/agenda",
+    );
     expect(
-      within(voice).getByRole("link", { name: "Agenda" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("What you can do")).not.toBeInTheDocument();
+      within(act).queryByText("Your state legislators"),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    render(<CountyView fips="06097" tab="representatives" />);
+    expect(sections()).toEqual(["board"]);
     const board = screen.getByRole("region", { name: "The board: 5 seats" });
     expect(within(board).getAllByRole("listitem")).toHaveLength(5);
     expect(
       within(board).getByRole("link", { name: "d3@county.example" }),
     ).toHaveAttribute("href", "mailto:d3@county.example");
-    // 485,375 people over 5 seats, cited to the population's own record.
-    expect(screen.getByText("97,075")).toBeInTheDocument();
   });
 
   it("keeps the document in reading order, the order a screen reader and Tab follow", () => {
@@ -423,22 +450,29 @@ describe("CountyView (#1477)", () => {
     answer({ board: BOARD, meetings: [MEETING], seat: [member("m3", "3")] });
     render(<CountyView fips="06097" />);
     // Your county: what you can do comes first in the document itself, not
-    // only on screen (WCAG 1.3.2, 2.4.3).
-    expect(sections()[0]).toBe("act");
-    expect(document.querySelector('[data-section="act"]')?.className).toContain(
-      "min-[1000px]:col-span-3",
-    );
+    // only on screen (WCAG 1.3.2, 2.4.3): above the tabs, then the tab.
+    const act = document.querySelector('[data-section="act"]') as Element;
+    const tabs = screen.getByRole("navigation", { name: "County sections" });
+    const body = screen.getByTestId("county-sections");
     expect(
-      document.querySelector('[data-section="shape"]')?.className,
-    ).toContain("min-[1000px]:col-start-2");
+      act.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      tabs.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
-  it("puts the columns in the first row when there's no Act row", () => {
+  it("sets the outline and how far your voice carries side by side on the overview", () => {
+    mockShapes = { fips: "06097" } as CountyShapes;
     answer({ board: BOARD });
     render(<CountyView fips="06097" />);
+    const shape = document.querySelector('[data-section="shape"]');
+    expect(shape?.parentElement?.className).toContain(
+      "min-[1000px]:grid-cols-",
+    );
     expect(
-      document.querySelector('[data-section="voice"]')?.className,
-    ).toContain("min-[1000px]:row-start-1");
+      document.querySelector('[data-section="voice"]')?.parentElement,
+    ).toBe(shape?.parentElement);
   });
 
   it("leads your own county with what you can do (R3)", () => {
@@ -451,20 +485,19 @@ describe("CountyView (#1477)", () => {
     answer({ board: BOARD, meetings: [MEETING], seat: [member("m3", "3")] });
     render(<CountyView fips="06097" />);
 
-    expect(sections()).toEqual(["act", "shape", "voice", "board", "decisions"]);
+    expect(sections()).toEqual(["shape", "voice"]);
     const act = screen.getByRole("region", { name: "What you can do" });
     expect(within(act).getByText("Your board member")).toBeInTheDocument();
     expect(within(act).getByText("Member 3")).toBeInTheDocument();
     expect(within(act).getByText("Jim Wood")).toBeInTheDocument();
-    // The next meeting is with how far your voice carries (#1553).
-    expect(
-      within(
-        screen.getByRole("region", { name: "How far your voice carries" }),
-      ).getByRole("link", { name: "Agenda" }),
-    ).toHaveAttribute("href", "https://county.example/agenda");
+    // Your next meeting, with its agenda, in what you can do.
+    expect(within(act).getByRole("link", { name: "Agenda" })).toHaveAttribute(
+      "href",
+      "https://county.example/agenda",
+    );
   });
 
-  it("lists the whole board in your Act band when no district lines place you", () => {
+  it("points your Act band to the whole board when no district lines place you", () => {
     mockPlace = {
       jurisdictions: LOCATED_IN_SONOMA,
       loading: false,
@@ -480,11 +513,13 @@ describe("CountyView (#1477)", () => {
     expect(
       within(act).queryByText("Your board member"),
     ).not.toBeInTheDocument();
-    expect(within(act).getAllByRole("listitem").length).toBeGreaterThanOrEqual(
-      5,
-    );
-    // Not listed a second time.
-    expect(sections()).not.toContain("board");
+    // The whole board is on its own tab, every member's contact there.
+    expect(
+      within(act).getByText("Your board: write to any member"),
+    ).toBeInTheDocument();
+    expect(
+      within(act).getByRole("link", { name: "Every member's contact" }),
+    ).toHaveAttribute("href", "/region/county/06097/representatives");
   });
 
   it("reads a visitor's seat from their device, never the account's query (#1456)", () => {
@@ -711,13 +746,13 @@ describe("CountyView: every figure, with its source (#1553)", () => {
 
   it("lists every figure last, below the decisions, when the county has figures", () => {
     answer({ statistics: [SHARE] });
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
     const sections = [
       ...screen
         .getByTestId("county-sections")
         .querySelectorAll("[data-section]"),
     ].map((el) => el.getAttribute("data-section"));
-    expect(sections.slice(-2)).toEqual(["decisions", "figures"]);
+    expect(sections.at(-1)).toBe("figures");
     expect(
       screen.getByRole("heading", {
         level: 2,
@@ -728,7 +763,7 @@ describe("CountyView: every figure, with its source (#1553)", () => {
 
   it("checks the figures with the network on every visit, since the cache is kept (#1536)", () => {
     answer({ statistics: [SHARE] });
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
     const asked = mockUseQuery.mock.calls.find(
       ([doc]) => doc === GET_COUNTY_STATISTICS,
     );
@@ -737,7 +772,7 @@ describe("CountyView: every figure, with its source (#1553)", () => {
 
   it("has no list, and no heading, for a county with no figures (§3)", () => {
     answer();
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
     expect(
       screen.queryByText("Every figure, with its source"),
     ).not.toBeInTheDocument();
@@ -749,7 +784,7 @@ describe("CountyView: every figure, with its source (#1553)", () => {
         variables.fips === "06097" ? { countyStatistics: [SHARE] } : null,
     );
     answer({ statisticsError: true });
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
     expect(
       screen.getByText("Share living outside any city"),
     ).toBeInTheDocument();
@@ -764,7 +799,7 @@ describe("CountyView: every figure, with its source (#1553)", () => {
         variables.fips === "06001" ? { countyStatistics: [SHARE] } : null,
     );
     answer({ statisticsError: true });
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
     expect(
       screen.queryByText("Share living outside any city"),
     ).not.toBeInTheDocument();
@@ -775,11 +810,11 @@ describe("CountyView: every figure, with its source (#1553)", () => {
 
   it("says the figures couldn't be read, and still shows the rest of the county", () => {
     answer({ statisticsError: true });
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
     expect(
       screen.getByText("This county's figures couldn't be loaded just now."),
     ).toBeInTheDocument();
-    expect(screen.getByText("What goes on the ballot")).toBeInTheDocument();
+    expect(tabNames()).toContain("Measures");
   });
 
   const MEETINGS: CountyActivityData = {
@@ -795,7 +830,7 @@ describe("CountyView: every figure, with its source (#1553)", () => {
     jest.useFakeTimers({ now: new Date("2026-12-06T19:00:00Z") });
     try {
       answer({ activity: MEETINGS });
-      render(<CountyView fips="06097" />);
+      render(<CountyView fips="06097" tab="sources" />);
       expect(mockUseQuery).toHaveBeenCalledWith(
         GET_COUNTY_ACTIVITY,
         expect.objectContaining({
@@ -804,9 +839,6 @@ describe("CountyView: every figure, with its source (#1553)", () => {
       );
       expect(
         screen.getByText("Board meetings, last 12 months"),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText("The board held 48 meetings in the last 12 months."),
       ).toBeInTheDocument();
     } finally {
       jest.useRealTimers();
@@ -825,7 +857,7 @@ describe("CountyView: every figure, with its source (#1553)", () => {
         },
       },
     });
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
     expect(
       screen.queryByText("Every figure, with its source"),
     ).not.toBeInTheDocument();
@@ -833,7 +865,7 @@ describe("CountyView: every figure, with its source (#1553)", () => {
 
   it("says the meetings and measures couldn't be read, and the figures stand", () => {
     answer({ statistics: [SHARE], activityError: true });
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
     expect(
       screen.getByText(
         "This county's meetings and measures couldn't be loaded just now.",
@@ -1117,23 +1149,25 @@ describe("CountyView: a saved copy, said as one (#1551)", () => {
 
   it("says the thresholds are the device's saved copy when their check failed", () => {
     answer({ board: BOARD, thresholdsSaved: true });
-    render(<CountyView fips="06097" />);
+    const { unmount } = render(<CountyView fips="06097" />);
     const voice = screen.getByRole("region", {
       name: "How far your voice carries",
     });
     expect(within(voice).getByText(SAVED)).toBeInTheDocument();
-    expect(within(voice).getByText("97,075")).toBeInTheDocument();
-    // The signatures are the thresholds' too, in the ballot decision.
-    const ballot = screen
-      .getByRole("heading", { name: "What goes on the ballot" })
-      .closest("section") as HTMLElement;
+    expect(within(voice).getByText("1 in 97,075")).toBeInTheDocument();
+    unmount();
+    render(<CountyView fips="06097" tab="measures" />);
+    // The signatures are the thresholds' too, on the measures tab.
+    const ballot = screen.getByRole("region", {
+      name: "You can go around the board",
+    });
     expect(within(ballot).getByText(SAVED)).toBeInTheDocument();
-    expect(within(ballot).getByText("19,746")).toBeInTheDocument();
+    expect(within(ballot).getByText(/^19,746 signatures/)).toBeInTheDocument();
   });
 
   it("says the board is the device's saved copy when its check failed", () => {
     answer({ board: BOARD, viewSaved: true });
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="representatives" />);
     const board = document
       .getElementById("county-board")
       ?.closest("section") as HTMLElement;
@@ -1222,25 +1256,26 @@ describe("CountyView: where its data comes from (#1600)", () => {
   it("ends with every kind of data, including what we can't read and why", () => {
     answer({ board: BOARD });
     withSources(SOURCES);
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
 
-    expect(sections().at(-1)).toBe("sources");
+    expect(sections()[0]).toBe("sources");
     const foot = screen.getByRole("region", { name: "Where this comes from" });
-    expect(foot).toHaveTextContent("Campaign finance — Not yet available");
-    expect(foot).toHaveTextContent(
-      "What's in the way: the site uses a browser check",
-    );
+    const row = within(foot)
+      .getByRole("rowheader", {
+        name: "Campaign finance",
+      })
+      .closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent("Can't read yet");
+    expect(row).toHaveTextContent("In the way: the site uses a browser check");
     expect(
-      within(foot).getByRole("link", {
-        name: "All sources and when we read them",
-      }),
-    ).toHaveAttribute("href", "/region/county/06097/sources");
+      within(foot).getByRole("link", { name: "Every county's sources" }),
+    ).toHaveAttribute("href", "/region/sources");
   });
 
   it("credits the board's source under the board", () => {
     answer({ board: BOARD });
     withSources(SOURCES);
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="representatives" />);
 
     const board = screen.getByRole("region", { name: "The board: 5 seats" });
     expect(within(board).getByTestId("source-line")).toHaveTextContent(
@@ -1251,20 +1286,248 @@ describe("CountyView: where its data comes from (#1600)", () => {
   it("has no sources section for a county this node doesn't cover", () => {
     answer({ board: BOARD });
     withSources(null);
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
 
-    expect(sections()).not.toContain("sources");
+    expect(tabNames()).not.toContain("Sources");
+    expect(screen.queryByTestId("county-sections")).not.toBeInTheDocument();
   });
 
   it("says the sources couldn't be read, and still shows the rest", () => {
     answer({ board: BOARD });
     withSources(null, true);
-    render(<CountyView fips="06097" />);
+    render(<CountyView fips="06097" tab="sources" />);
 
-    expect(sections()).toContain("board");
+    expect(tabNames()).toContain("Representatives");
     const foot = screen.getByRole("region", { name: "Where this comes from" });
     expect(within(foot).getByRole("status")).toHaveTextContent(
       "We couldn't load where this data comes from.",
     );
+  });
+});
+
+describe("CountyView: in tabs (#1635)", () => {
+  const spend = (metric: string, value: number): CountyStatistic => ({
+    metric,
+    value,
+    marginOfError: null,
+    unit: "usd",
+    vintage: "FY 2023–24",
+    asOf: "2024-06-30",
+    stateValue: null,
+    sourceName: "Example Controller",
+    sourceUrl: "https://controller.example.gov/spending.csv",
+    retrievedAt: "2026-12-13T00:00:00.000Z",
+  });
+  const SPENDING = [
+    spend("total_spending", 1_048_647_525),
+    spend("spending_per_resident", 3994),
+  ];
+  const BALLOTS: CountyActivityData = {
+    meetingsCount: null,
+    countyMeasures: {
+      loaded: true,
+      elections: [
+        {
+          electionDate: "2026-11-03",
+          measures: [
+            {
+              id: "pe",
+              title: "Measure E",
+              analysisSummary:
+                "A temporary half-cent sales tax for five years.",
+            },
+            { id: "pd", title: "Measure D", analysisSummary: null },
+          ],
+        },
+      ],
+    },
+  };
+
+  it("names each tab the county has, marks the one it's on, and links each to its own address", () => {
+    answer({ board: BOARD, statistics: SPENDING });
+    render(<CountyView fips="06097" tab="budget" />);
+
+    // The spending is a figure too, so every figure has a Sources tab.
+    expect(tabNames()).toEqual([
+      "Overview",
+      "Representatives",
+      "Measures",
+      "Budget",
+      "Sources",
+    ]);
+    const nav = screen.getByRole("navigation", { name: "County sections" });
+    const current = within(nav).getByRole("link", { name: "Budget" });
+    expect(current).toHaveAttribute("aria-current", "page");
+    expect(current).toHaveAttribute("href", "/region/county/06097/budget");
+    expect(within(nav).getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "href",
+      "/region/county/06097",
+    );
+    expect(
+      within(nav).getByRole("link", { name: "Overview" }),
+    ).not.toHaveAttribute("aria-current");
+  });
+
+  it("opens the overview with a card for each other tab, each with a figure the tab shows", () => {
+    answer({ board: BOARD, statistics: SPENDING, activity: BALLOTS });
+    render(<CountyView fips="06097" />);
+
+    const strip = screen.getByRole("navigation", { name: "In this county" });
+    const cards = within(strip).getAllByRole("link");
+    expect(cards.map((c) => c.getAttribute("href"))).toEqual([
+      "/region/county/06097/representatives",
+      "/region/county/06097/measures",
+      "/region/county/06097/budget",
+      "/region/county/06097/sources",
+    ]);
+    expect(cards[0]).toHaveTextContent("5 seats");
+    expect(cards[0]).toHaveTextContent("97,075 residents each");
+    expect(cards[1]).toHaveTextContent("2 measures on");
+    expect(cards[1]).toHaveTextContent("19,746 signatures");
+    expect(cards[2]).toHaveTextContent("$3,994 per resident");
+    expect(cards[3]).toHaveTextContent("Every figure");
+  });
+
+  it("tells a visitor, above the tabs, how to find who represents them", () => {
+    answer({ board: BOARD, statistics: SPENDING });
+    render(<CountyView fips="06097" tab="budget" />);
+
+    const band = screen.getByRole("region", { name: "What you can do" });
+    expect(
+      within(band).getByRole("link", {
+        name: "Tell us where you live to see who represents you.",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Is this your county?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Your move")).not.toBeInTheDocument();
+  });
+
+  it("shows on the budget tab what the county spent, in all and per resident", () => {
+    answer({ board: BOARD, statistics: SPENDING });
+    const { container } = render(<CountyView fips="06097" tab="budget" />);
+
+    const budget = container.querySelector<HTMLElement>(
+      '[data-section="budget"]',
+    );
+    expect(budget).not.toBeNull();
+    expect(budget).toHaveTextContent("$3,994");
+    expect(budget).toHaveTextContent("$1.05B");
+  });
+
+  it("leaves out your county's band when there's nothing in it to act on", () => {
+    // Home here, but placed in no district: no seat and no legislators.
+    mockPlace = {
+      jurisdictions: [],
+      homeFips: "06097",
+      loading: false,
+      source: "device",
+    };
+    answer({});
+    render(<CountyView fips="06097" />);
+
+    expect(
+      screen.queryByRole("region", { name: "What you can do" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers no budget tab without the county's spending, and says so at its address", () => {
+    answer();
+    render(<CountyView fips="06097" tab="budget" />);
+
+    expect(tabNames()).not.toContain("Budget");
+    expect(
+      screen.getByText("This county has nothing sourced for this tab yet."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to the county's overview" }),
+    ).toHaveAttribute("href", "/region/county/06097");
+  });
+
+  it("lists each member with the start of their bio and their full profile", () => {
+    answer({
+      board: {
+        ...BOARD,
+        members: [
+          {
+            ...member("m1", "1"),
+            photoUrl: "https://county.example/m1.jpg",
+            bio: "Member 1 serves the First District.\n\nTheir second paragraph.",
+            contactInfo: {
+              ...member("m1", "1").contactInfo,
+              website: "https://county.example/district1",
+            },
+          },
+          {
+            ...member("m2", "2"),
+            photoUrl: "http://county.example/m2.jpg",
+            bio: "Written by a model.",
+            bioSource: "ai-generated",
+          },
+        ],
+      },
+    });
+    render(<CountyView fips="06097" tab="representatives" />);
+
+    const board = screen.getByRole("region", { name: /The board/ });
+    const [first, second] = within(board).getAllByRole("listitem");
+    expect(first).toHaveTextContent("Member 1 serves the First District.");
+    expect(first).not.toHaveTextContent("Their second paragraph.");
+    expect(first.querySelector("img")).toHaveAttribute(
+      "src",
+      "https://county.example/m1.jpg",
+    );
+    expect(
+      within(first).getByRole("link", { name: "Website" }),
+    ).toHaveAttribute("href", "https://county.example/district1");
+    expect(
+      within(first).getByRole("link", { name: "Full profile" }),
+    ).toHaveAttribute("href", "/region/representatives/m1");
+    // Only an https photo; otherwise the member's initials.
+    expect(second.querySelector("img")).toBeNull();
+    expect(second).toHaveTextContent("M2");
+    expect(second).toHaveTextContent(
+      "This summary was written by AI and may contain errors.",
+    );
+    expect(first).not.toHaveTextContent("written by AI");
+  });
+
+  it("gives each recent measure its AI summary, said to be one", () => {
+    answer({ activity: BALLOTS });
+    render(<CountyView fips="06097" tab="measures" />);
+
+    expect(
+      screen.getByText("A temporary half-cent sales tax for five years."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Measure D: text and analysis" }),
+    ).toHaveAttribute("href", "/region/propositions/pd");
+    expect(
+      screen.getByText(/The summaries are AI-generated/),
+    ).toBeInTheDocument();
+  });
+
+  it("reads in Spanish", async () => {
+    const i18n = (await import("@/lib/i18n")).default;
+    await i18n.changeLanguage("es");
+    try {
+      answer({ board: BOARD, statistics: SPENDING });
+      render(<CountyView fips="06097" tab="budget" />);
+      const nav = screen.getByRole("navigation", {
+        name: "Secciones del condado",
+      });
+      expect(
+        within(nav)
+          .getAllByRole("link")
+          .map((a) => a.textContent),
+      ).toEqual([
+        "Resumen",
+        "Representantes",
+        "Medidas",
+        "Presupuesto",
+        "Fuentes",
+      ]);
+    } finally {
+      await i18n.changeLanguage("en");
+    }
   });
 });

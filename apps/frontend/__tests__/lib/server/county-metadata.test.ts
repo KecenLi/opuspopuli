@@ -1,4 +1,8 @@
-import { countyMetadata, describeCounty } from "@/lib/server/county-metadata";
+import {
+  countyMetadata,
+  countyTabMetadata,
+  describeCounty,
+} from "@/lib/server/county-metadata";
 
 const ROWS = {
   countyThresholds: [
@@ -94,5 +98,29 @@ describe("countyMetadata (#1477)", () => {
       card: "summary_large_image",
       images: ["/social/og-image.png"],
     });
+  });
+});
+
+describe("countyTabMetadata (#1635)", () => {
+  it("retitles the county for its tab, at the tab's own address", async () => {
+    const meta = await countyTabMetadata("06097", "budget", reading(ROWS));
+    expect(meta.title).toBe("Sonoma County: budget");
+    expect(meta.alternates?.canonical).toBe("/region/county/06097/budget");
+    expect(meta.robots).toBeUndefined();
+  });
+
+  it("previews the tab, not the overview's card, at the tab's address", async () => {
+    const meta = await countyTabMetadata("06097", "sources", reading(ROWS));
+    expect(meta.openGraph).toMatchObject({
+      title: "Sonoma County: data sources",
+      url: "/region/county/06097/sources",
+      images: [expect.objectContaining({ url: "/social/og-image.png" })],
+    });
+    expect(meta.twitter).toMatchObject({ images: ["/social/og-image.png"] });
+  });
+
+  it("keeps a code no county has out of the index", async () => {
+    const meta = await countyTabMetadata("99999", "measures", reading(ROWS));
+    expect(meta.robots).toEqual({ index: false, follow: true });
   });
 });

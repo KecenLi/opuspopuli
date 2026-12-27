@@ -79,6 +79,14 @@ export function LawNote({
 
 const PLAIN_EMAIL = /^[^\s@?&#]+@[^\s@?&#]+\.[a-z]{2,}$/i;
 
+/**
+ * A plain address only, or null: no query (`?bcc=…`) rides along into the
+ * reader's mail client.
+ */
+export function plainEmail(raw: string | null | undefined): string | null {
+  return raw && PLAIN_EMAIL.test(raw) ? raw : null;
+}
+
 /** What a row needs of a member: a board roster row or a representative. */
 type BoardContact = Pick<
   CountyBoardMember,
@@ -89,10 +97,7 @@ type BoardContact = Pick<
 function MemberRow({ member }: Readonly<{ member: BoardContact }>) {
   const { t } = useTranslation("map");
   const phone = member.contactInfo?.offices?.find((o) => o.phone)?.phone;
-  // A plain address only: no query (`?bcc=…`) rides along into the
-  // reader's mail client.
-  const rawEmail = member.contactInfo?.email ?? "";
-  const email = PLAIN_EMAIL.test(rawEmail) ? rawEmail : null;
+  const email = plainEmail(member.contactInfo?.email);
   return (
     <li className="py-2">
       <Link
@@ -139,32 +144,6 @@ function MemberList({
         <MemberRow key={member.id} member={member} />
       ))}
     </ul>
-  );
-}
-
-/** The county's board, every member with their contact. */
-export function BoardSection({
-  members,
-  seatCount,
-  saved = false,
-  sources = [],
-}: Readonly<{
-  members: readonly CountyBoardMember[];
-  seatCount: number;
-  saved?: boolean;
-  /** Where the board comes from (#1600). */
-  sources?: readonly DataSource[];
-}>) {
-  const { t } = useTranslation("map");
-  return (
-    <Section
-      id="county-board"
-      title={t("countyView.board.title", { count: seatCount })}
-      saved={saved}
-    >
-      <MemberList members={members} />
-      <SourceLine sources={sources} />
-    </Section>
   );
 }
 
@@ -301,7 +280,9 @@ export function ActBand({
  * ballot, and where the dates come from. "No county measures" is said only
  * when the county's measures are in the record; otherwise nothing is.
  */
-function ElectionBlock({ election }: Readonly<{ election: NextElection }>) {
+export function ElectionBlock({
+  election,
+}: Readonly<{ election: NextElection }>) {
   const { formatDate, retrievedOn } = useDates();
   const { t } = useTranslation("map");
   return (

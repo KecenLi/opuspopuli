@@ -166,6 +166,10 @@ export interface CountyBoardMember {
   district: string;
   party?: string | null;
   photoUrl?: string | null;
+  /** As the region publishes it; the list shows its first paragraph (#1635). */
+  bio?: string | null;
+  /** "ai-generated" when a model wrote it, which the page says. */
+  bioSource?: string | null;
   contactInfo?: {
     email?: string | null;
     website?: string | null;
@@ -231,6 +235,8 @@ export const GET_COUNTY_VIEW = gql`
         district
         party
         photoUrl
+        bio
+        bioSource
         contactInfo {
           email
           website
@@ -330,6 +336,8 @@ export interface CountyMeetingsCount {
 export interface CountyMeasure {
   id: string;
   title: string;
+  /** AI-generated from the measure's text, labelled as such (#1635). */
+  analysisSummary?: string | null;
 }
 
 /** One of a county's ballots and the measures on it. */
@@ -368,6 +376,7 @@ export const GET_COUNTY_ACTIVITY = gql`
         measures {
           id
           title
+          analysisSummary
         }
       }
     }

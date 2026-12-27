@@ -1,16 +1,14 @@
 /**
  * WCAG 2.2 AA tests for where the data comes from (#1600): a county's
- * sources page and the statewide index, each with a source we read, one we
- * can't, and one with a gap.
+ * Sources tab (#1635) and the statewide index, each with a source we read,
+ * one we can't, and one with a gap.
  */
 import { render, screen } from "@testing-library/react";
 import { axe, toHaveNoViolations } from "jest-axe";
 import { useQuery } from "@apollo/client/react";
 import "@/lib/i18n";
-import {
-  CountySourcesView,
-  DataSourcesIndexView,
-} from "@/components/region/sources/SourcesViews";
+import { DataSourcesIndexView } from "@/components/region/sources/SourcesViews";
+import { CountySourcesSection } from "@/components/region/sources/DataSources";
 import {
   GET_COUNTY_DATA_SOURCES,
   GET_DATA_SOURCES_INDEX,
@@ -82,11 +80,13 @@ beforeEach(() => {
 });
 
 describe("data sources accessibility (#1600)", () => {
-  it("a county's sources page has no WCAG 2.2 AA violations", async () => {
-    const { container } = render(<CountySourcesView fips="06055" />);
+  it("a county's sources tab has no WCAG 2.2 AA violations", async () => {
+    const { container } = render(
+      <CountySourcesSection sources={NAPA.sources} />,
+    );
 
     expect(
-      screen.getByRole("heading", { name: "Napa County: data sources" }),
+      screen.getByRole("heading", { name: "Where this comes from" }),
     ).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -99,19 +99,6 @@ describe("data sources accessibility (#1600)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: "Counties" }),
-    ).toBeInTheDocument();
-    expect(await axe(container)).toHaveNoViolations();
-  });
-
-  it("a county this node doesn't cover says so", async () => {
-    (useQuery as jest.Mock).mockReturnValue({
-      data: { countyDataSources: null },
-      loading: false,
-    });
-    const { container } = render(<CountySourcesView fips="06001" />);
-
-    expect(
-      screen.getByText("We don't publish data for this county yet."),
     ).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
